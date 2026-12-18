@@ -337,14 +337,18 @@ impl Checker {
     fn oh_has_configured_compatible_sdk(&self) -> bool {
         self.compiler_options.compatible_sdk_version.is_some_and(|v| v != 0.0)
     }
-    fn oh_version_range_intersects_compile_sdk(&self, comment: &str) -> bool {
-        let Some((start, end)) = version_range(comment) else {
-            return false;
-        };
+    fn oh_version_range_intersects_compile_sdk(&self, start: &str, end: &str) -> bool {
         let start = self.parse_oh_range_version(start);
         let end = self.parse_oh_range_version(end);
         let sdk = self.parse_oh_range_version(&self.oh_compile_sdk_version().to_string());
         sdk >= start.min(end) && sdk <= start.max(end)
+    }
+    /// Upstream `api_check_utils.ts::extractVersionRange` only returns a
+    /// bounded range for hyphenated `[since <start> - <end>]` comments; bare
+    /// tags and open-ended `[since <version>]` tags apply across versions.
+    fn oh_tag_applies_to_compile_sdk(&self, tag: &Tag) -> bool {
+        version_range(&tag.comment)
+            .is_none_or(|(start, end)| self.oh_version_range_intersects_compile_sdk(start, end))
     }
     fn parse_oh_range_version(&self, version: &str) -> i32 {
         let version = version.trim();
@@ -526,8 +530,8 @@ impl Checker {
         let mut missing = Vec::new();
         for tag in contract.tags.iter().filter(|t| t.name == "permission") {
             let mut comment = tag.comment.clone();
-            if version_range(&comment).is_some() {
-                if !self.oh_version_range_intersects_compile_sdk(&comment) {
+            if let Some((start, end)) = version_range(&comment) {
+                if !self.oh_version_range_intersects_compile_sdk(start, end) {
                     continue;
                 }
                 comment = OH_VERSION_RANGE_PATTERN.replace_all(&comment, "").trim().to_string();
@@ -562,12 +566,9 @@ impl Checker {
         if contract.first(&["deprecated"]).is_some() {
             self.add_oh_sdk_use_diagnostic(node, OH_DEPRECATED_WARNING, Category::Warning);
         }
-        let applicable = |tag: &Tag| {
-            !tag.comment.contains("[since ")
-                || self.oh_version_range_intersects_compile_sdk(&tag.comment)
-        };
-        let system = contract.first(&["systemapi"]).is_some_and(applicable);
-        let test = contract.first(&["test"]).is_some_and(applicable);
+        let system =
+            contract.first(&["systemapi"]).is_some_and(|t| self.oh_tag_applies_to_compile_sdk(t));
+        let test = contract.first(&["test"]).is_some_and(|t| self.oh_tag_applies_to_compile_sdk(t));
         if system {
             self.add_oh_sdk_use_diagnostic(node, OH_SYSTEM_API_WARNING, Category::Warning);
         }
@@ -605,10 +606,7 @@ impl Checker {
             } else {
                 return;
             };
-        if contract.first(tags).is_some_and(|t| {
-            !t.comment.contains("[since ")
-                || self.oh_version_range_intersects_compile_sdk(&t.comment)
-        }) {
+        if contract.first(tags).is_some_and(|t| self.oh_tag_applies_to_compile_sdk(t)) {
             self.add_oh_sdk_use_diagnostic(node, message, Category::Error);
         }
     }
@@ -621,11 +619,7 @@ impl Checker {
         message: &str,
         category: Category,
     ) {
-        if enabled
-            && contract.first(&[tag]).is_none_or(|t| {
-                t.comment.contains("[since ")
-                    && !self.oh_version_range_intersects_compile_sdk(&t.comment)
-            })
+        if enabled && contract.first(&[tag]).is_none_or(|t| !self.oh_tag_applies_to_compile_sdk(t))
         {
             self.add_oh_sdk_use_diagnostic(node, message, category);
         }
