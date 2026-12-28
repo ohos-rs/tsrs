@@ -104,12 +104,11 @@ impl ArkTsLinter<'_> {
         while let Some(literal) = current.filter(|n| {
             matches!(n.kind(), Kind::ObjectLiteralExpression | Kind::ArrayLiteralExpression)
         }) {
-            if let Some(typ) = self.checker.get_contextual_type(literal, ContextFlags::None) {
-                if !typ.object_flags().intersects(ObjectFlags::Anonymous)
-                    && self.is_library_type(typ)
-                {
-                    return true;
-                }
+            if let Some(typ) = self.checker.get_contextual_type(literal, ContextFlags::None)
+                && !typ.object_flags().intersects(ObjectFlags::Anonymous)
+                && self.is_library_type(typ)
+            {
+                return true;
             }
             current = literal.parent();
             if current.is_some_and(ast::is_property_assignment) {
@@ -156,17 +155,15 @@ impl ArkTsLinter<'_> {
         {
             return true;
         }
-        if let Some(alias) = typ.alias() {
-            if let Some(symbol) = alias.symbol() {
-                if matches!(symbol.name(), "Partial" | "Required" | "Readonly")
-                    && self.checker.get_fully_qualified_name_exported(symbol) == symbol.name()
-                {
-                    if alias.type_arguments().len() != 1 {
-                        return false;
-                    }
-                    typ = alias.type_arguments()[0];
-                }
+        if let Some(alias) = typ.alias()
+            && let Some(symbol) = alias.symbol()
+            && matches!(symbol.name(), "Partial" | "Required" | "Readonly")
+            && self.checker.get_fully_qualified_name_exported(symbol) == symbol.name()
+        {
+            if alias.type_arguments().len() != 1 {
+                return false;
             }
+            typ = alias.type_arguments()[0];
         }
         if self.is_std_record_type(typ) {
             return self.has_valid_record_keys(node);

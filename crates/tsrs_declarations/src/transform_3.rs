@@ -23,17 +23,17 @@ impl DeclarationTransformer {
                     expr.expression().unwrap(),
                     self.enclosing_declaration.get(),
                 );
-                if let Some(&argument) = expr.arguments().first() {
-                    if ast::is_object_literal_expression(argument) {
-                        for &prop in argument.properties() {
-                            if ast::is_property_assignment(prop)
-                                && ast::is_property_access_expression(prop.initializer().unwrap())
-                            {
-                                self.check_entity_name_visibility(
-                                    prop.initializer().unwrap(),
-                                    self.enclosing_declaration.get(),
-                                );
-                            }
+                if let Some(&argument) = expr.arguments().first()
+                    && ast::is_object_literal_expression(argument)
+                {
+                    for &prop in argument.properties() {
+                        if ast::is_property_assignment(prop)
+                            && ast::is_property_access_expression(prop.initializer().unwrap())
+                        {
+                            self.check_entity_name_visibility(
+                                prop.initializer().unwrap(),
+                                self.enclosing_declaration.get(),
+                            );
                         }
                     }
                 }

@@ -89,9 +89,7 @@ fn annotation_diagnostics_and_typescript_isolation() {
     let file = parse("@ interface Bad {}", ScriptKind::ETS);
     assert!(file.diagnostics().iter().any(|d| d.code() == 28037));
     assert_ne!(parse("@interface Bad {}", ScriptKind::TS).diagnostics(), []);
-    assert_ne!(
-        parse("struct Page { build() { Column() {} } }", ScriptKind::TS).diagnostics(), []
-    );
+    assert_ne!(parse("struct Page { build() { Column() {} } }", ScriptKind::TS).diagnostics(), []);
     for source in [
         "@interface Bad { public value: number }",
         "@interface Bad { ; }",

@@ -2,7 +2,7 @@
 use std::sync::Arc;
 use tsrs_ast::{self as ast, NodeFlags, SourceFileParseOptions};
 use tsrs_compiler::*;
-use tsrs_core::{ScriptKind, Tristate};
+use tsrs_core::Tristate;
 use tsrs_vfs::{bundled, vfstest};
 
 const LOADER: &str = "/sdk/openharmony/ets/build-tools/ets-loader";
@@ -18,7 +18,7 @@ fn parse(name: &str, text: &str, disabled: bool) -> tsrs_core::P<ast::SourceFile
             ..Default::default()
         },
         text,
-        if name.ends_with(".ets") { ScriptKind::ETS } else { ScriptKind::TS },
+        tsrs_core::get_script_kind_from_file_name(name),
     )
 }
 
@@ -37,23 +37,25 @@ fn kit_imports_define_semantic_program() {
         ],
         true,
     )));
-    let mut options = tsrs_core::CompilerOptions::default();
-    options.no_emit = Tristate::True;
-    options.target = tsrs_core::ScriptTarget::ES_NEXT;
-    options.module = tsrs_core::ModuleKind::ES_NEXT;
-    options.module_resolution = tsrs_core::ModuleResolutionKind::BUNDLER;
-    options.ets_loader_path = LOADER.into();
-    options.oh_sdk_configs = Some(vec![tsrs_core::OhSdkConfig {
-        api_paths: vec!["/sdk/api".into()],
+    let options = tsrs_core::CompilerOptions {
+        no_emit: Tristate::True,
+        target: tsrs_core::ScriptTarget::ES_NEXT,
+        module: tsrs_core::ModuleKind::ES_NEXT,
+        module_resolution: tsrs_core::ModuleResolutionKind::BUNDLER,
+        ets_loader_path: LOADER.into(),
+        oh_sdk_configs: Some(vec![tsrs_core::OhSdkConfig { api_paths: vec!["/sdk/api".into()] }]),
+        oh_system_modules: Some(vec![
+            "@ohos.default.d.ts".into(),
+            "@ohos.foo.d.ts".into(),
+            "@ohos.bar.d.ts".into(),
+        ]),
         ..Default::default()
-    }]);
-    options.oh_system_modules =
-        Some(vec!["@ohos.default.d.ts".into(), "@ohos.foo.d.ts".into(), "@ohos.bar.d.ts".into()]);
+    };
     let config = tsrs_tsoptions::new_parsed_command_line(
         tsrs_core::P::new(options),
         vec!["/entry.ets".into()],
         Vec::new(),
-        Default::default(),
+        tsrs_core::tspath::ComparePathsOptions::default(),
     );
     let context = Context::background();
     let program = new_program(
@@ -64,7 +66,10 @@ fn kit_imports_define_semantic_program() {
         ),
     )
     .unwrap();
-    assert!(program.get_syntactic_diagnostics(&context, None).is_empty());
+    assert_eq!(
+        program.get_syntactic_diagnostics(&context, None),
+        [] as [tsrs_core::P<tsrs_ast::Diagnostic>; 0]
+    );
     let diagnostics = program.get_semantic_diagnostics(&context, None);
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
     let file = program.get_source_file("/entry.ets").unwrap();
@@ -106,7 +111,7 @@ fn kit_declaration_fallback_and_context_gates() {
     ] {
         let file = parse(name, source, disabled);
         assert!(!KitImportProcessor::default().process(file, &fs), "{source}");
-        assert!(file.marked_kit_import_ranges.get().is_empty());
+        assert_eq!(file.marked_kit_import_ranges.get(), []);
     }
     let file = parse("/entry.ts", "const x = 1; import { Foo as Local } from '@kit.Test';", false);
     assert!(KitImportProcessor::default().process(file, &fs));

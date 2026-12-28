@@ -48,7 +48,7 @@ fn atomicservice_accepts_open_since_tags_and_rejects_missing_or_out_of_range() {
     // `checkAtomicserviceValue`: single-version `@atomicservice [since N]` tags
     // have no upper bound and remain supported, while missing tags and closed
     // ranges excluding `compileSdkVersion` still fail with 11706010.
-    let declarations = r#"
+    let declarations = r"
 /** @atomicservice */
 declare function bareAtomic(): void;
 /** @atomicservice [since 11] */
@@ -61,15 +61,15 @@ declare function inRangeAtomic(): void;
 declare function expiredRangeAtomic(): void;
 /** @since 7 */
 declare function unsupportedAtomic(): void;
-"#;
-    let source = r#"
+";
+    let source = r"
 bareAtomic();
 openSinceAtomic();
 openMsfAtomic();
 inRangeAtomic();
 expiredRangeAtomic();
 unsupportedAtomic();
-"#;
+";
     let api17 = sdk_diagnostics(declarations, source, |_, _, options| {
         options.oh_bundle_type = "atomicService".into();
         options.compile_sdk_version = Some(17.0);
@@ -103,14 +103,14 @@ unsupportedAtomic();
 fn form_and_crossplatform_follow_same_open_and_bounded_since_range_rules() {
     // Upstream `checkFormValue` and `checkCrossplatformValueMerge` share the
     // same `extractVersionRange` / `checkVersionRangeIntersection` contract.
-    let declarations = r#"
+    let declarations = r"
 /** @form [since 9] @crossplatform [since 10] */
 declare function supportedOpen(): void;
 /** @form [since 9 - 11] @crossplatform [since 10 - 11] */
 declare function expiredRange(): void;
 /** @since 7 */
 declare function missingTags(): void;
-"#;
+";
     let source = "supportedOpen(); expiredRange(); missingTags();";
 
     let form = sdk_diagnostics(declarations, source, |_, entry, options| {
@@ -142,7 +142,7 @@ fn forbidden_presence_tags_remain_active_for_open_since_and_skip_expired_ranges(
     // and `checkStageModuleValue`: when `extractVersionRange` returns undefined
     // (including single-version `[since N]`), the tag still applies; only a
     // closed `[since start - end]` outside `compileSdkVersion` is skipped.
-    let declarations = r#"
+    let declarations = r"
 /** @famodelonly [since 12] */
 declare function faOpen(): void;
 /** @famodelonly [since 9 - 10] */
@@ -159,8 +159,8 @@ declare function systemExpired(): void;
 declare function testOpen(): void;
 /** @test [since 9 - 11] */
 declare function testExpired(): void;
-"#;
-    let source = r#"
+";
+    let source = r"
 faOpen();
 faExpired();
 stageOpen();
@@ -169,7 +169,7 @@ systemOpen();
 systemExpired();
 testOpen();
 testExpired();
-"#;
+";
     let stage = sdk_diagnostics(declarations, source, |_, _, options| {
         options.oh_compile_mode = "moduleJson".into();
         options.compile_sdk_version = Some(17.0);

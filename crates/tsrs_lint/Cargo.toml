@@ -35,7 +35,7 @@ tsrs_tsoptions.workspace = true
 tsrs_vfs.workspace = true
 rustc-hash.workspace = true
 regex = "1"
-regress = "0.12.0"
+regress = { workspace = true }
 
 # Only the `tsrs-lint` binary uses mimalloc, and its C sources do not build for WebAssembly.
 [target.'cfg(not(target_family = "wasm"))'.dependencies]

@@ -151,7 +151,7 @@ impl Setup<'_> {
     }
 }
 
-pub(crate) fn get_annotation_info(host: &dyn CheckerHost, p: &Params) -> CheckerResult<Value> {
+pub fn get_annotation_info(host: &dyn CheckerHost, p: &Params) -> CheckerResult<Value> {
     let mut setup = Setup::new(host, p.u64("snapshot")?, p.project()?)?;
     let node = setup.resolve_node(p.string("location")?)?;
     match setup.c().get_annotation_info(node) {
@@ -160,10 +160,7 @@ pub(crate) fn get_annotation_info(host: &dyn CheckerHost, p: &Params) -> Checker
     }
 }
 
-pub(crate) fn get_annotation_transform_infos(
-    host: &dyn CheckerHost,
-    p: &Params,
-) -> CheckerResult<Value> {
+pub fn get_annotation_transform_infos(host: &dyn CheckerHost, p: &Params) -> CheckerResult<Value> {
     let mut setup = Setup::new(host, p.u64("snapshot")?, p.project()?)?;
     let mut result = Vec::new();
     for name in p.documents("files")? {
@@ -189,7 +186,7 @@ fn identity_response(t: &ResolvedTypeIdentity) -> Value {
         .build()
 }
 
-pub(crate) fn get_transform_type_facts(host: &dyn CheckerHost, p: &Params) -> CheckerResult<Value> {
+pub fn get_transform_type_facts(host: &dyn CheckerHost, p: &Params) -> CheckerResult<Value> {
     let sd = SnapshotCtx::new(host, p.u64("snapshot")?, p.project()?)?;
     let program = sd.program()?;
     let cwd = program.get_current_directory();

@@ -1,6 +1,7 @@
 //! Wire constants of the binary source file format (pinned `tsc/internal/api/encoder/encoder.go`).
 //!
-//! The layout is documented there in full ("Source File Binary Format"); the client decoder is
+//! The upstream layout is documented there under "Source File Binary Format". Protocol 11 also
+//! carries ETS parser options and a virtual-node flag. The corresponding client decoder is
 //! `packages/typescript/src/api/node/node.infrastructure.ts` + `protocol.generated.ts`.
 
 // Byte offsets of the fields of one node record.
@@ -11,8 +12,8 @@ pub(crate) const NODE_OFFSET_NEXT: usize = 12;
 pub const NODE_OFFSET_PARENT: usize = 16;
 pub const NODE_OFFSET_DATA: usize = 20;
 pub const NODE_OFFSET_FLAGS: usize = 24;
-/// Bytes per node record.
 pub const NODE_OFFSET_VIRTUAL: usize = 28;
+/// Bytes per node record.
 pub const NODE_SIZE: usize = 32;
 
 pub(crate) const NODE_DATA_TYPE_CHILDREN: u32 = 0 << 30;

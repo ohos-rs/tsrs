@@ -328,10 +328,10 @@ impl Checker {
             return false;
         }
         for &modifier in node.modifier_nodes() {
-            if ast::is_decorator(modifier) {
-                if let Some(declaration) = self.annotation_for_decorator(modifier) {
-                    self.check_annotation_use(modifier, declaration);
-                }
+            if ast::is_decorator(modifier)
+                && let Some(declaration) = self.annotation_for_decorator(modifier)
+            {
+                self.check_annotation_use(modifier, declaration);
             }
         }
         if self.report_obvious_decorator_errors(node) || self.report_obvious_modifier_errors(node) {
@@ -3335,13 +3335,8 @@ impl Checker {
         file: P<SourceFile>,
     ) -> bool {
         file.statements().get().nodes().iter().any(|&decl| {
-            if ast::is_declaration_node(decl) || decl.kind() == Kind::VariableStatement {
-                if self.check_grammar_top_level_element_for_required_declare_modifier(decl) {
-                    return true;
-                }
-            }
-
-            false
+            (ast::is_declaration_node(decl) || decl.kind() == Kind::VariableStatement)
+                && self.check_grammar_top_level_element_for_required_declare_modifier(decl)
         })
     }
 

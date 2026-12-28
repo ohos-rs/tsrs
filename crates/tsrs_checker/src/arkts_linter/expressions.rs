@@ -176,11 +176,10 @@ impl ArkTsLinter<'_> {
     }
     fn is_allowed_class_value_context(&mut self, identifier: P<Node>) -> bool {
         let mut root = access_root(identifier);
-        if let Some(parent) = root.parent().filter(|p| ast::is_property_assignment(*p)) {
-            if let Some(object) = parent.parent().filter(|p| ast::is_object_literal_expression(*p))
-            {
-                root = object;
-            }
+        if let Some(parent) = root.parent().filter(|p| ast::is_property_assignment(*p))
+            && let Some(object) = parent.parent().filter(|p| ast::is_object_literal_expression(*p))
+        {
+            root = object;
         }
         if let Some(parent) =
             root.parent().filter(|p| ast::is_arrow_function(*p) && p.body() == Some(root))
@@ -224,10 +223,10 @@ impl ArkTsLinter<'_> {
         if self.is_sendable_function(typ) || self.has_sendable_type_alias(typ) {
             self.add(node, Fault::SendableFunctionProperty);
         }
-        if let Some(parent) = node.parent().filter(|p| ast::is_new_expression(*p)) {
-            if self.is_taskpool_api(symbol, node) {
-                self.handle_taskpool_new(parent);
-            }
+        if let Some(parent) = node.parent().filter(|p| ast::is_new_expression(*p))
+            && self.is_taskpool_api(symbol, node)
+        {
+            self.handle_taskpool_new(parent);
         }
     }
     pub(super) fn handle_element_access(&mut self, node: P<Node>) {
@@ -289,10 +288,10 @@ impl ArkTsLinter<'_> {
         }
     }
     pub(super) fn handle_return_statement(&mut self, node: P<Node>) {
-        if let Some(expression) = node.expression() {
-            if let Some(typ) = self.checker.get_contextual_type(expression, ContextFlags::None) {
-                self.check_assignment_matching(node, typ, expression, true);
-            }
+        if let Some(expression) = node.expression()
+            && let Some(typ) = self.checker.get_contextual_type(expression, ContextFlags::None)
+        {
+            self.check_assignment_matching(node, typ, expression, true);
         }
     }
     pub(super) fn check_assignment_matching(
@@ -373,14 +372,14 @@ impl ArkTsLinter<'_> {
     }
     pub(super) fn handle_enum_member(&mut self, node: P<Node>) {
         let count = self.diagnostics.len();
-        if let Some(initializer) = node.initializer() {
-            if !matches!(
+        if let Some(initializer) = node.initializer()
+            && !matches!(
                 initializer.kind(),
                 Kind::StringLiteral | Kind::NumericLiteral | Kind::PrefixUnaryExpression
-            ) && self.checker.evaluate(initializer, node).value.is_none()
-            {
-                self.add(node, Fault::EnumMemberNonConstInit);
-            }
+            )
+            && self.checker.evaluate(initializer, node).value.is_none()
+        {
+            self.add(node, Fault::EnumMemberNonConstInit);
         }
         let Some(parent) = node.parent().filter(|p| ast::is_enum_declaration(*p)) else {
             return;
@@ -435,25 +434,23 @@ impl ArkTsLinter<'_> {
             self.add(node, Fault::UtilityType);
             return;
         }
-        if name == "Partial" {
-            if let Some(arguments) = reference.type_arguments().filter(|a| a.nodes().len() == 1) {
-                if !self
-                    .checker
-                    .get_type_from_type_node(arguments.nodes()[0])
-                    .object_flags()
-                    .intersects(ObjectFlags::ClassOrInterface)
-                {
-                    self.add(node, Fault::UtilityType);
-                }
-            }
+        if name == "Partial"
+            && let Some(arguments) = reference.type_arguments().filter(|a| a.nodes().len() == 1)
+            && !self
+                .checker
+                .get_type_from_type_node(arguments.nodes()[0])
+                .object_flags()
+                .intersects(ObjectFlags::ClassOrInterface)
+        {
+            self.add(node, Fault::UtilityType);
         }
         let typ = self.checker.get_type_from_type_node(node);
-        if self.is_sendable_class_or_interface(typ) {
-            if let Some(arguments) = reference.type_arguments() {
-                for &argument in arguments.nodes() {
-                    if !self.is_sendable_type_node(argument, false, &mut FxHashSet::default()) {
-                        self.add(argument, Fault::SendableGenericTypes);
-                    }
+        if self.is_sendable_class_or_interface(typ)
+            && let Some(arguments) = reference.type_arguments()
+        {
+            for &argument in arguments.nodes() {
+                if !self.is_sendable_type_node(argument, false, &mut FxHashSet::default()) {
+                    self.add(argument, Fault::SendableGenericTypes);
                 }
             }
         }
@@ -671,7 +668,6 @@ impl ArkTsLinter<'_> {
             })
     }
     pub(super) fn handle_throw(&mut self, node: P<Node>) {
-        let typ = self.checker.get_type_of_node(node.expression().unwrap());
         // This traversal intentionally retains instantiated types, matching OH's global check.
         fn visit(l: &mut ArkTsLinter<'_>, typ: P<Type>, seen: &mut FxHashSet<P<Type>>) -> bool {
             if !seen.insert(typ) {
@@ -682,6 +678,7 @@ impl ArkTsLinter<'_> {
             }
             l.checker.get_base_types(typ).iter().any(|&base| visit(l, base, seen))
         }
+        let typ = self.checker.get_type_of_node(node.expression().unwrap());
         if !typ.object_flags().intersects(ObjectFlags::ClassOrInterface)
             || !visit(self, typ, &mut FxHashSet::default())
         {
@@ -777,16 +774,6 @@ fn identifier_used_in_value_context(identifier: P<Node>, symbol: P<Symbol>) -> b
     true
 }
 fn function_returns_object_literal(node: P<Node>, promise: bool) -> bool {
-    if !matches!(
-        node.kind(),
-        Kind::FunctionDeclaration | Kind::MethodDeclaration | Kind::ArrowFunction
-    ) || promise && !node.modifier_flags().intersects(ModifierFlags::Async)
-    {
-        return false;
-    }
-    let Some(body) = node.body().filter(|b| ast::is_block(*b)) else {
-        return false;
-    };
     fn visit(node: P<Node>, body: P<Node>) -> bool {
         if node != body
             && matches!(
@@ -808,6 +795,16 @@ fn function_returns_object_literal(node: P<Node>, promise: bool) -> bool {
         }
         node.for_each_child(&mut |child| visit(child, body))
     }
+    if !matches!(
+        node.kind(),
+        Kind::FunctionDeclaration | Kind::MethodDeclaration | Kind::ArrowFunction
+    ) || promise && !node.modifier_flags().intersects(ModifierFlags::Async)
+    {
+        return false;
+    }
+    let Some(body) = node.body().filter(|b| ast::is_block(*b)) else {
+        return false;
+    };
     visit(body, body)
 }
 fn is_symbol_api(symbol: Option<P<Symbol>>) -> bool {

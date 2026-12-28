@@ -5,7 +5,7 @@ outside this port. Ordinary `.ts`/`.tsx` files retain the pinned TypeScript gram
 
 ## References
 
-- TypeScript base: `b85298b6a81f772d080b0455de0ca9d744cd6fd6`, unchanged.
+- TypeScript 7.1.2 at `715a8bf8d11b6ffac48be74167ea8caefa09e7a7`, pinned in `Cargo.toml`.
 - [OHOS TypeScript fork](https://github.com/ohos-rs/TypeScript):
   `583e9e8b5450c6de49bbe985bd836d7941c7a961`, the revision formerly pinned by Arkdown's removed `third_party/typescript` submodule.
   Parser, checker, resolver and emit behavior follow this fork. The reference checkout used for validation is

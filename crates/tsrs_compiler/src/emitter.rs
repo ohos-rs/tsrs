@@ -363,9 +363,6 @@ mod emit {
 
         // emitter.go:192
         fn contains_arkui_syntax(&self, file: P<SourceFile>) -> bool {
-            if file.script_kind() != tsrs_core::ScriptKind::ETS {
-                return false;
-            }
             fn visit(node: P<ast::Node>, host: &'static EmitHost) -> bool {
                 ast::is_struct_declaration(node)
                     || ast::is_annotation_declaration(node)
@@ -374,6 +371,9 @@ mod emit {
                         && (ast::has_ets_decorator(node.parent().unwrap(), &host.options().ets)
                             || host.get_emit_resolver().is_ets_annotation(node))
                     || node.for_each_child(&mut |child| visit(child, host))
+            }
+            if file.script_kind() != tsrs_core::ScriptKind::ETS {
+                return false;
             }
             visit(file.as_node(), self.host)
         }

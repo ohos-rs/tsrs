@@ -25,14 +25,14 @@ fn arkui_reference_programs() {
         .unwrap();
     for (name, expression, want_errors) in [
         ("valid", r#"Card({ title: "hello" })"#, false),
-        ("wrong property type", r#"Card({ title: 42 })"#, true),
-        ("unknown property", r#"Card({ missing: true })"#, true),
-        ("nested error", r#"Column() { Text(42) }"#, true),
-        ("unknown member", r#"Text(this.missing)"#, true),
+        ("wrong property type", r"Card({ title: 42 })", true),
+        ("unknown property", r"Card({ missing: true })", true),
+        ("nested error", r"Column() { Text(42) }", true),
+        ("unknown member", r"Text(this.missing)", true),
         ("styles", r#"Text("hello").common().emphasis(20)"#, false),
         ("styles argument", r#"Text("hello").emphasis("wrong")"#, true),
-        ("wrong styles target", r#"Column().emphasis(20)"#, true),
-        ("common attributes", r#"Card().width(100)"#, false),
+        ("wrong styles target", r"Column().emphasis(20)", true),
+        ("common attributes", r"Card().width(100)", false),
         ("state styles", r#"Text("hi").stateStyles({ normal: { .fontSize(20) } })"#, false),
         (
             "state styles type error",
@@ -41,18 +41,18 @@ fn arkui_reference_programs() {
         ),
         (
             "dollar identifiers need declarations",
-            r#"Card({ title: $message }); Text($$this.message)"#,
+            r"Card({ title: $message }); Text($$this.message)",
             true,
         ),
         ("declared dollar identifier", r#"Text($r("app.string.title"))"#, false),
-        ("unknown binding", r#"Text($missing)"#, true),
+        ("unknown binding", r"Text($missing)", true),
         ("generic component", r#"Box<string>({ value: "hello" })"#, false),
-        ("generic component error", r#"Box<string>({ value: 42 })"#, true),
-        ("require is checked by build transform", r#"Box<string>()"#, false),
+        ("generic component error", r"Box<string>({ value: 42 })", true),
+        ("require is checked by build transform", r"Box<string>()", false),
         ("local storage parameter", r#"Card({ title: "hello" }, new LocalStorage())"#, false),
-        ("local storage type", r#"Card({}, 1)"#, true),
-        ("empty struct storage", r#"Empty(new LocalStorage())"#, false),
-        ("empty struct has no property bag", r#"Empty({}, new LocalStorage())"#, true),
+        ("local storage type", r"Card({}, 1)", true),
+        ("empty struct storage", r"Empty(new LocalStorage())", false),
+        ("empty struct has no property bag", r"Empty({}, new LocalStorage())", true),
     ] {
         std::fs::write(dir.join("Page.ets"), format!(r#"import {{ Card, Box }} from "./Card"; struct Empty {{ build() {{}} }} @Styles function common() {{ .width(100) }} @Extend(Text) function emphasis(size: number) {{ .fontSize(size) }} @Entry @Component struct Page {{ @State message: string = "hello"; build() {{ {expression} }} }}"#)).unwrap();
         let output = Command::new(compiler())
@@ -82,47 +82,44 @@ fn annotation_reference_programs() {
         .unwrap();
     std::fs::write(dir.join("imported.d.ets"), "export declare @interface Imported {}").unwrap();
     for (source, code) in [
-        (r#"export @interface Retention { policy: RetentionPolicy; }"#, 0),
-        (r#"@interface A { value: number = 1 } @A class C { @A() method() {} }"#, 0),
+        (r"export @interface Retention { policy: RetentionPolicy; }", 0),
+        (r"@interface A { value: number = 1 } @A class C { @A() method() {} }", 0),
         (r#"@interface A { value: number; other: string = "ok" } @A({ value: 2 }) class C {}"#, 0),
-        (r#"@interface A { value: number } @A class C {}"#, 28019),
-        (r#"@interface A { value: number } @A(1) class C {}"#, 28020),
+        (r"@interface A { value: number } @A class C {}", 28019),
+        (r"@interface A { value: number } @A(1) class C {}", 28020),
         (r#"@interface A { value: number } @A({ value:"bad" }) class C {}"#, 2322),
-        (r#"@interface A {} @A @A class C {}"#, 28023),
-        (r#"@interface A {} @A abstract class C {}"#, 28021),
-        (r#"@interface A {} class C { @A value: number }"#, 28022),
+        (r"@interface A {} @A @A class C {}", 28023),
+        (r"@interface A {} @A abstract class C {}", 28021),
+        (r"@interface A {} class C { @A value: number }", 28022),
         (
             r#"@interface A { count = 42; text: string = "ok"; flag: boolean = !false; values: number[][] = [[1 + 2]] }"#,
             0,
         ),
         (
-            r#"const N = 2; @interface A { value: number = N * 4; policy: RetentionPolicy = RetentionPolicy.RUNTIME }"#,
+            r"const N = 2; @interface A { value: number = N * 4; policy: RetentionPolicy = RetentionPolicy.RUNTIME }",
             0,
         ),
         (r#"@interface A { value: string = "a" + "b"; flag: boolean = (1 < 2) && true }"#, 0),
-        (r#"@interface A { value: object }"#, 28033),
-        (r#"@interface A { value: number | string }"#, 28033),
-        (r#"@interface A { value: [number] }"#, 28033),
-        (r#"@interface A { value }"#, 28032),
-        (r#"function f(): number { return 1 } @interface A { value: number = f() }"#, 28034),
-        (r#"let x = 1; @interface A { value: number = x }"#, 28034),
+        (r"@interface A { value: object }", 28033),
+        (r"@interface A { value: number | string }", 28033),
+        (r"@interface A { value: [number] }", 28033),
+        (r"@interface A { value }", 28032),
+        (r"function f(): number { return 1 } @interface A { value: number = f() }", 28034),
+        (r"let x = 1; @interface A { value: number = x }", 28034),
         (r#"@interface A { value: string = "a" + 1 }"#, 28034),
-        (r#"function f() { @interface A {} }"#, 28024),
-        (r#"@interface A {} let value: A;"#, 28028),
-        (r#"@interface A {} const value = A;"#, 28027),
-        (r#"@interface A {} const value = { annotation: A };"#, 28027),
-        (
-            r#"import { Imported } from './imported'; const value = { annotation: Imported };"#,
-            28029,
-        ),
-        (r#"import { Imported } from './imported'; const value = { Imported };"#, 28029),
-        (r#"@A class C {} @interface A {}"#, 28036),
-        (r#"@A() class C {} @interface A {}"#, 28036),
-        (r#"@A({ value: 1 }) class C {} @interface A { value: number }"#, 28036),
-        (r#"@A class C {} declare @interface A {}"#, 0),
-        (r#"function f() { @A class C {} } @interface A {}"#, 0),
-        (r#"@interface A {} const value = new A();"#, 28027),
-        (r#"export default @interface A {}"#, 28031),
+        (r"function f() { @interface A {} }", 28024),
+        (r"@interface A {} let value: A;", 28028),
+        (r"@interface A {} const value = A;", 28027),
+        (r"@interface A {} const value = { annotation: A };", 28027),
+        (r"import { Imported } from './imported'; const value = { annotation: Imported };", 28029),
+        (r"import { Imported } from './imported'; const value = { Imported };", 28029),
+        (r"@A class C {} @interface A {}", 28036),
+        (r"@A() class C {} @interface A {}", 28036),
+        (r"@A({ value: 1 }) class C {} @interface A { value: number }", 28036),
+        (r"@A class C {} declare @interface A {}", 0),
+        (r"function f() { @A class C {} } @interface A {}", 0),
+        (r"@interface A {} const value = new A();", 28027),
+        (r"export default @interface A {}", 28031),
     ] {
         std::fs::write(dir.join("input.ets"), source).unwrap();
         let output = Command::new(compiler())
@@ -153,70 +150,66 @@ fn source_retention_reference_programs() {
     let dir = scratch("retention");
     std::fs::write(dir.join("tsconfig.json"), r#"{"compilerOptions":{"etsAnnotationsEnable":true,"noEmit":true,"target":"esnext","module":"esnext","moduleResolution":"bundler"},"files":["entry.ets"]}"#).unwrap();
     std::fs::write(dir.join("@arkts.lang.d.ets"), r#"export declare const enum RetentionPolicy { SOURCE = "source", RUNTIME = "runtime" } export declare @interface Retention { policy: string; }"#).unwrap();
-    std::fs::write(dir.join("@ohos.annotation.d.ets"), r#"export declare @interface Available { minApiVersion: string; } export declare const enum Rules { API = 'api' } export declare @interface SuppressWarnings { rules: Rules[]; }"#).unwrap();
+    std::fs::write(dir.join("@ohos.annotation.d.ets"), r"export declare @interface Available { minApiVersion: string; } export declare const enum Rules { API = 'api' } export declare @interface SuppressWarnings { rules: Rules[]; }").unwrap();
     for (name, source, code) in [
-        ("function", r#"@Source function f() {}"#, 0),
-        ("variable", r#"@Source const x = 1;"#, 0),
-        (
-            "interface",
-            r#"@Source interface I { @Source value: number; @Source method(): void; }"#,
-            0,
-        ),
-        ("type", r#"@Source type T = number;"#, 0),
-        ("enum", r#"@Source enum E { A }"#, 0),
-        ("namespace", r#"@Source namespace N { export const value = 1; }"#, 0),
+        ("function", r"@Source function f() {}", 0),
+        ("variable", r"@Source const x = 1;", 0),
+        ("interface", r"@Source interface I { @Source value: number; @Source method(): void; }", 0),
+        ("type", r"@Source type T = number;", 0),
+        ("enum", r"@Source enum E { A }", 0),
+        ("namespace", r"@Source namespace N { export const value = 1; }", 0),
         (
             "abstract",
-            r#"@Source abstract class C { @Source abstract method(): void; @Source value: number = 0; }"#,
+            r"@Source abstract class C { @Source abstract method(): void; @Source value: number = 0; }",
             0,
         ),
         (
             "accessors",
-            r#"class C { @Source get value() { return 1; } @Source set value(n: number) {} }"#,
+            r"class C { @Source get value() { return 1; } @Source set value(n: number) {} }",
             0,
         ),
-        ("annotation", r#"@Source @interface Another {}"#, 0),
-        ("constructor", r#"class C { @Source constructor() {} }"#, 28043),
-        ("index signature", r#"interface I { @Source readonly [key: string]: number; }"#, 0),
-        ("parameter", r#"function f(@Source value: number) {}"#, 28043),
-        ("duplicate", r#"@Source @Source function f() {}"#, 28023),
+        ("annotation", r"@Source @interface Another {}", 0),
+        ("constructor", r"class C { @Source constructor() {} }", 28043),
+        ("index signature", r"interface I { @Source readonly [key: string]: number; }", 0),
+        ("parameter", r"function f(@Source value: number) {}", 28043),
+        ("duplicate", r"@Source @Source function f() {}", 28023),
         (
             "runtime",
-            r#"@Retention({policy: RetentionPolicy.RUNTIME}) @interface Runtime {} @Runtime function f() {}"#,
+            r"@Retention({policy: RetentionPolicy.RUNTIME}) @interface Runtime {} @Runtime function f() {}",
             28022,
         ),
         (
             "quoted-policy",
-            r#"@Retention({'policy': RetentionPolicy.SOURCE}) @interface Quoted {} @Quoted function f() {}"#,
+            r"@Retention({'policy': RetentionPolicy.SOURCE}) @interface Quoted {} @Quoted function f() {}",
             28022,
         ),
         (
             "enum-identity",
-            r#"const enum Custom { SOURCE = 'source' } @Retention({policy: Custom.SOURCE}) @interface CustomPolicy {} @CustomPolicy function f() {}"#,
+            r"const enum Custom { SOURCE = 'source' } @Retention({policy: Custom.SOURCE}) @interface CustomPolicy {} @CustomPolicy function f() {}",
             0,
         ),
         (
             "sdk-available",
-            r#"import { Available } from './@ohos.annotation'; @Available({minApiVersion: '26.0.0'}) function f() {}"#,
+            r"import { Available } from './@ohos.annotation'; @Available({minApiVersion: '26.0.0'}) function f() {}",
             0,
         ),
         (
             "sdk-suppress",
-            r#"import { SuppressWarnings, Rules } from './@ohos.annotation'; @SuppressWarnings({rules: [Rules.API]}) interface I {}"#,
+            r"import { SuppressWarnings, Rules } from './@ohos.annotation'; @SuppressWarnings({rules: [Rules.API]}) interface I {}",
             0,
         ),
         (
             "available-homonym",
-            r#"@interface Available {minApiVersion: string;} @Available({minApiVersion: '26.0.0'}) function f() {}"#,
+            r"@interface Available {minApiVersion: string;} @Available({minApiVersion: '26.0.0'}) function f() {}",
             28022,
         ),
     ] {
         std::fs::write(
             dir.join("entry.ets"),
             format!(
-                r#"import {{ Retention, RetentionPolicy }} from './@arkts.lang';
+                r"import {{ Retention, RetentionPolicy }} from './@arkts.lang';
 @Retention({{policy: RetentionPolicy.SOURCE}}) @interface Source {{}}
-{source}"#
+{source}"
             ),
         )
         .unwrap();
@@ -250,11 +243,11 @@ fn arkts_declarations_and_emit_boundary() {
     std::fs::write(dir.join("@arkts.lang.d.ets"), r#"export declare const enum RetentionPolicy { SOURCE = "source" } export declare @interface Retention { policy: RetentionPolicy; }"#).unwrap();
     std::fs::write(
         dir.join("annotation.ets"),
-        r#"import { Retention, RetentionPolicy } from './@arkts.lang';
+        r"import { Retention, RetentionPolicy } from './@arkts.lang';
 @Retention({policy: RetentionPolicy.SOURCE}) export @interface Source { value = 42; }
 @Source export interface I { @Source value: number; }
 @Source export function f(): number { return 1; }
-@Source export class C { @Source method() {} }"#,
+@Source export class C { @Source method() {} }",
     )
     .unwrap();
     let output = Command::new(compiler())

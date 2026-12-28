@@ -450,6 +450,13 @@ fn single_file_diagnostics_of_a_freed_leaf_panic() {
 
 #[test]
 fn arkts_linter_qualified_names_cache_only_outer_results_and_preserve_normal_checker() {
+    fn identifiers(node: P<tsrs_ast::Node>, result: &mut Vec<P<tsrs_ast::Node>>) -> bool {
+        if node.kind() == tsrs_ast::Kind::Identifier {
+            result.push(node);
+        }
+        node.for_each_child(&mut |child| identifiers(child, result));
+        false
+    }
     // ets-loader typescript.js getFullyQualifiedName caches only the linter's outer result.
     let text = "namespace Outer { export class Merged {} }\nnamespace Outer { export namespace Merged { export class Nested {} } }\nnamespace Other { export class Nested {} }";
     let files = [
@@ -462,13 +469,6 @@ fn arkts_linter_qualified_names_cache_only_outer_results_and_preserve_normal_che
     )
     .unwrap();
     let file = program.get_source_file("/src/index.ts").unwrap();
-    fn identifiers(node: P<tsrs_ast::Node>, result: &mut Vec<P<tsrs_ast::Node>>) -> bool {
-        if node.kind() == tsrs_ast::Kind::Identifier {
-            result.push(node);
-        }
-        node.for_each_child(&mut |child| identifiers(child, result));
-        false
-    }
     let mut names = Vec::new();
     identifiers(file.as_node(), &mut names);
     let normal_region = tsrs_core::arena::Region::new(64 << 10);

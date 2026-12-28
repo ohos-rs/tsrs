@@ -26,13 +26,13 @@ fn snapshots_and_types_own_their_memory_and_reject_foreign_handles() {
     let fs: Arc<dyn FS> = Arc::new(bundled::wrap_fs(osvfs::fs()));
     let weak = Arc::downgrade(&fs);
     let service = compiler(&dir.dir(), Arc::clone(&fs));
-    let old = service.create_program(&[a.clone()], options(), Arc::clone(&fs)).unwrap();
+    let old = service.create_program(std::slice::from_ref(&a), options(), Arc::clone(&fs)).unwrap();
     let types = old.types_at_positions(&a, &[45]).unwrap();
     let source = dir.write("a.ets", "export class A { value = 'new' }; let x: A | undefined;");
     let next = service
         .update_program(
             &old,
-            &[a.clone()],
+            std::slice::from_ref(&a),
             options(),
             Arc::clone(&fs),
             &FileChanges { changed: vec![source], ..Default::default() },
@@ -78,7 +78,8 @@ fn incremental_kit_changes_preserve_old_snapshots() {
         oh_system_modules: Some(vec!["@ohos.foo.d.ts".into(), "@ohos.bar.d.ts".into()]),
         ..options()
     };
-    let old = service.create_program(&[a.clone()], opts.clone(), Arc::clone(&fs)).unwrap();
+    let old =
+        service.create_program(std::slice::from_ref(&a), opts.clone(), Arc::clone(&fs)).unwrap();
     assert!(
         old.semantic_diagnostics().unwrap().is_empty(),
         "{:?}",
@@ -111,7 +112,7 @@ fn typed_diagnostics_match_wire_utf16_and_message_chains() {
     let a = dir.write("a.ets", "const emoji = '😀'; const wrong: number = '中文';");
     let fs: Arc<dyn FS> = Arc::new(bundled::wrap_fs(osvfs::fs()));
     let service = compiler(&dir.dir(), Arc::clone(&fs));
-    let program = service.create_program(&[a.clone()], options(), fs).unwrap();
+    let program = service.create_program(std::slice::from_ref(&a), options(), fs).unwrap();
     let typed = program.semantic_diagnostics().unwrap();
     let wire = session(&dir.dir(), false);
     let created = call(
@@ -180,15 +181,16 @@ fn repeated_compilers_release_options_plugins_and_filesystems() {
         let host: Arc<dyn tsrs_api::embedded::SdkPluginHost> = Arc::new(EmptyPluginHost);
         let weak_host = Arc::downgrade(&host);
         let service = compiler(&dir.dir(), Arc::clone(&fs));
-        let mut program =
-            service.create_program(&[a.clone()], plugin_options(host), Arc::clone(&fs)).unwrap();
+        let mut program = service
+            .create_program(std::slice::from_ref(&a), plugin_options(host), Arc::clone(&fs))
+            .unwrap();
         program.arkts_build_diagnostics().unwrap();
         for index in 0..4 {
             dir.write("a.ets", &format!("export const value = {index};"));
             program = service
                 .update_program(
                     &program,
-                    &[a.clone()],
+                    std::slice::from_ref(&a),
                     options(),
                     Arc::clone(&fs),
                     &FileChanges { changed: vec![a.clone()], ..Default::default() },
@@ -229,7 +231,10 @@ fn embedded_requests_do_not_use_the_hosts_small_stack() {
             let fs: Arc<dyn FS> = Arc::new(bundled::wrap_fs(osvfs::fs()));
             let service = compiler(&dir.dir(), Arc::clone(&fs));
             let program = service.create_program(&[file], options(), fs).unwrap();
-            assert!(program.syntactic_diagnostics().unwrap().is_empty());
+            assert_eq!(
+                program.syntactic_diagnostics().unwrap(),
+                [] as [tsrs_api::embedded::Diagnostic; 0]
+            );
             program.semantic_diagnostics().unwrap();
         })
         .unwrap()
@@ -252,13 +257,13 @@ fn failed_host_request_releases_inputs_and_keeps_the_compiler_usable() {
     let a = dir.write("a.ets", "const value: number = 'error';");
     let fs: Arc<dyn FS> = Arc::new(bundled::wrap_fs(osvfs::fs()));
     let service = compiler(&dir.dir(), Arc::clone(&fs));
-    let old = service.create_program(&[a.clone()], options(), Arc::clone(&fs)).unwrap();
+    let old = service.create_program(std::slice::from_ref(&a), options(), Arc::clone(&fs)).unwrap();
     let host: Arc<dyn tsrs_api::embedded::SdkPluginHost> = Arc::new(PanicHost);
     let weak = Arc::downgrade(&host);
     let error = service
         .update_program(
             &old,
-            &[a.clone()],
+            std::slice::from_ref(&a),
             plugin_options(host),
             Arc::clone(&fs),
             &FileChanges::default(),
@@ -277,7 +282,7 @@ fn failed_host_request_releases_inputs_and_keeps_the_compiler_usable() {
 fn phased_arkts_build_preserves_owned_diagnostics_facts_and_api_types() {
     use tsrs_api::embedded::{ArktsTransformTypeQuery, TypeQueryRange};
     let dir = TempDir::new("embedded-arkts-phases");
-    let source = r#"
+    let source = r"
 @interface Marker { value: number = 1; }
 @Marker class Value { property: number = 1; }
 let maybe: Value | undefined;
@@ -285,7 +290,7 @@ const emoji = '😀'; const wrong: number = '中文';
 function implicit(value) { return value; }
 interface Shape { name: string }
 const shape: Shape = { name: 123 };
-"#;
+";
     let a = dir.write("a.ets", source);
     let b = dir.write("b.ts", "export const wrong: string = 1;");
     let roots = [a.clone(), b];
@@ -308,9 +313,9 @@ const shape: Shape = { name: 123 };
         };
         let reference = service.create_program(&roots, opts.clone(), Arc::clone(&fs)).unwrap();
         let expected = reference.arkts_build_diagnostics().unwrap();
-        assert!(!expected.semantic_diagnostics.is_empty());
+        assert_ne!(expected.semantic_diagnostics, [] as [tsrs_api::embedded::Diagnostic; 0]);
         if linter {
-            assert!(!expected.linter_diagnostics.is_empty());
+            assert_ne!(expected.linter_diagnostics, [] as [tsrs_api::embedded::Diagnostic; 0]);
         }
         let annotations = reference.annotation_transform_infos(&roots).unwrap();
         assert!(!annotations[0].declarations.is_empty());

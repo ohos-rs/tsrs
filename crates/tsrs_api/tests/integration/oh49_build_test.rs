@@ -58,9 +58,9 @@ fn oh49_regexp_scanning_keeps_legacy_syntax_and_still_rejects_unterminated_liter
             )
             .unwrap()
     };
-    let harmony = create(&[file.clone()], true);
-    assert!(harmony.syntactic_diagnostics().unwrap().is_empty());
-    assert!(harmony.semantic_diagnostics().unwrap().is_empty());
+    let harmony = create(std::slice::from_ref(&file), true);
+    assert_eq!(harmony.syntactic_diagnostics().unwrap(), [] as [tsrs_api::embedded::Diagnostic; 0]);
+    assert_eq!(harmony.semantic_diagnostics().unwrap(), [] as [tsrs_api::embedded::Diagnostic; 0]);
     let modern_service =
         Compiler::new(SessionOptions::new(dir.dir(), bundled::lib_path(), Arc::clone(&fs), false))
             .unwrap();

@@ -182,9 +182,7 @@ const fn host_option(name: &'static str, kind: CommandLineOptionKind) -> Command
     }
 }
 
-pub fn parse_ets(
-    value: &CompilerOptionsValue,
-) -> Result<Arc<EtsOptions>, serde_json::Error> {
+pub fn parse_ets(value: &CompilerOptionsValue) -> Result<Arc<EtsOptions>, serde_json::Error> {
     serde_json::from_str(&crate::tsconfigparsing::stringify_json(value))
 }
 

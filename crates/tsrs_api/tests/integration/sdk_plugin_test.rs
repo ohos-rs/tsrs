@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::fmt::Write as _;
 use std::sync::{Arc, Barrier, Mutex, mpsc};
 use std::time::Duration;
 use tsrs_api::embedded::{SdkPluginExecutor, SdkPluginHost, SdkPluginRequest};
@@ -82,7 +83,9 @@ fn concurrent_sdk_checks_publish_snapshots_before_referencing_interned_ids() {
         [first.join().unwrap(), second.join().unwrap()]
     });
     let batches: Vec<_> =
-        (0..4).map(|_| receive.recv_timeout(Duration::from_secs(5)).unwrap()).collect();
+        std::iter::repeat_with(|| receive.recv_timeout(Duration::from_secs(5)).unwrap())
+            .take(4)
+            .collect();
     // Keep a newer registration outstanding after the older replies arrive.
     // Any successful publication must acknowledge the ID, not only the newest.
     let held = submit(9);
@@ -323,7 +326,8 @@ impl SdkPluginHost for ResultHost {
         requests: Vec<SdkPluginRequest>,
     ) -> Result<Vec<OhSdkPluginResponse>, String> {
         self.requests.lock().unwrap().extend(requests);
-        match self.failures.lock().unwrap().pop_front() {
+        let failure = self.failures.lock().unwrap().pop_front();
+        match failure {
             Some(true) => Err("transport failed".into()),
             Some(false) => Ok(vec![OhSdkPluginResponse {
                 found: true,
@@ -687,13 +691,14 @@ fn derived_config_is_shared_but_reconfigured_options_do_not_reuse_stale_values()
     std::thread::scope(|scope| {
         for _ in 0..4 {
             scope.spawn(|| {
-                assert!(Arc::ptr_eq(&original, &options.oh_sdk_plugin_config_cache.get(&options)))
+                assert!(Arc::ptr_eq(&original, &options.oh_sdk_plugin_config_cache.get(&options)));
             });
         }
     });
     let mut updated = options.clone();
     updated.oh_device_types = Some(vec!["tablet".into()]);
     let next = updated.oh_sdk_plugin_config_cache.get(&updated);
+    assert!(Arc::ptr_eq(&original, &options.oh_sdk_plugin_config_cache.get(&options)));
     assert_eq!(original["deviceTypes"], serde_json::json!(["phone"]));
     assert_eq!(next["deviceTypes"], serde_json::json!(["tablet"]));
     assert!(!Arc::ptr_eq(&original, &next));
@@ -929,13 +934,13 @@ fn per_file_batches_preserve_sorted_diagnostic_bytes_and_can_i_use_suppression()
             .unwrap();
     let mut expected = String::new();
     for app in &apps {
-        expected.push_str(&format!("{app}:0:7:SDK warning at 0\n"));
+        writeln!(expected, "{app}:0:7:SDK warning at 0").unwrap();
         // The untagged SDK canIUse declaration produces the existing immediate
         // missing-syscap warning, between the two deferred plugin warnings.
         let pos = source.find("canIUse").unwrap();
-        expected.push_str(&format!("{app}:{pos}:{}:The system capacity of this api 'canIUse' is not supported on all devices\n", pos + "canIUse".len()));
+        writeln!(expected, "{app}:{pos}:{}:The system capacity of this api 'canIUse' is not supported on all devices", pos + "canIUse".len()).unwrap();
         let pos = source.rfind("sdkCall").unwrap();
-        expected.push_str(&format!("{app}:{pos}:{}:SDK warning at {pos}\n", pos + "sdkCall".len()));
+        writeln!(expected, "{app}:{pos}:{}:SDK warning at {pos}", pos + "sdkCall".len()).unwrap();
     }
     for strict in [Tristate::False, Tristate::True] {
         let host = Arc::new(Host::default());
@@ -967,15 +972,20 @@ fn per_file_batches_preserve_sorted_diagnostic_bytes_and_can_i_use_suppression()
             )
             .unwrap();
         let diagnostic_bytes = || {
-            program
-                .semantic_diagnostics()
-                .unwrap()
-                .into_iter()
-                .map(|d| {
-                    assert_eq!(d.category, tsrs_diagnostics::Category::Warning as u8);
-                    format!("{}:{}:{}:{}\n", d.file_name.unwrap().display(), d.pos, d.end, d.text)
-                })
-                .collect::<String>()
+            let mut output = String::new();
+            for d in program.semantic_diagnostics().unwrap() {
+                assert_eq!(d.category, tsrs_diagnostics::Category::Warning as u8);
+                writeln!(
+                    output,
+                    "{}:{}:{}:{}",
+                    d.file_name.unwrap().display(),
+                    d.pos,
+                    d.end,
+                    d.text
+                )
+                .unwrap();
+            }
+            output
         };
         assert_eq!(diagnostic_bytes(), expected);
         assert_eq!(diagnostic_bytes(), expected, "a repeated query keeps the same diagnostics");
@@ -1010,6 +1020,15 @@ fn embedded_syscap_pipeline_overlaps_two_files_then_drains_before_directive_filt
     use tsrs_api::{SessionOptions, embedded::Compiler};
     use tsrs_core::{CompilerOptions, Tristate};
     use tsrs_vfs::{FS, bundled, osvfs};
+    struct ImmediateHost;
+    impl SdkPluginHost for ImmediateHost {
+        fn invoke_batch(
+            &self,
+            requests: Vec<SdkPluginRequest>,
+        ) -> Result<Vec<OhSdkPluginResponse>, String> {
+            Ok(QueuedHost::responses(&requests))
+        }
+    }
     let dir = TempDir::new("sdk-pipeline");
     let sdk = dir.write("api.d.ets", "/** @syscap base */\ndeclare function sdkCall(): void;\ndeclare function canIUse(name: string): boolean;\n");
     let source = "export {};\nsdkCall();\n// @SuppressWarnings syscap\nsdkCall();\nconst cap = 'base';\nif (canIUse(cap)) { sdkCall(); }\n// @ts-ignore\nsdkCall();\n// @ts-expect-error\nsdkCall();\nsdkCall();\n";
@@ -1051,17 +1070,8 @@ fn embedded_syscap_pipeline_overlaps_two_files_then_drains_before_directive_filt
             program.semantic_diagnostics().unwrap()
         }
     };
-    struct ImmediateHost;
-    impl SdkPluginHost for ImmediateHost {
-        fn invoke_batch(
-            &self,
-            requests: Vec<SdkPluginRequest>,
-        ) -> Result<Vec<OhSdkPluginResponse>, String> {
-            Ok(QueuedHost::responses(&requests))
-        }
-    }
     let baseline = run(Arc::new(ImmediateHost), false);
-    assert!(!baseline.is_empty());
+    assert_ne!(baseline, [] as [tsrs_api::embedded::Diagnostic; 0]);
     assert!(!baseline.iter().any(|d| d.code == 2578), "SDK warnings consume @ts-expect-error");
     let (send, receive_async) = mpsc::channel();
     std::thread::scope(|scope| {

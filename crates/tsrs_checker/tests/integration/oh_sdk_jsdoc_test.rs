@@ -55,11 +55,9 @@ fn oh_sdk_file_classification_preserves_directory_and_basename_rules() {
     assert!(facts.sdk);
     assert_eq!(facts.whitelist, ["apiAvailable"]);
     assert_eq!(facts.api_module, "@ohos.deviceInfo");
-    assert!(
-        state
-            .file_facts(source("/sdk/api/nested/@ohos.deviceInfo.d.ts", ""), &options)
-            .whitelist
-            .is_empty()
+    assert_eq!(
+        state.file_facts(source("/sdk/api/nested/@ohos.deviceInfo.d.ts", ""), &options).whitelist,
+        [] as [&str; 0]
     );
     for directory in ["/sdk/ui", "/loader/declarations"] {
         assert!(state.file_facts(source(&format!("{directory}/view.d.ts"), ""), &options).arkui);

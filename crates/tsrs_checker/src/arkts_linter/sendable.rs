@@ -50,10 +50,10 @@ impl ArkTsLinter<'_> {
             return;
         };
         self.handle_decorators_in_sendable_class(node);
-        if !self.is_sendable_type_node(typ, false, &mut FxHashSet::default()) {
-            self.add(node, Fault::SendablePropType);
-        } else {
+        if self.is_sendable_type_node(typ, false, &mut FxHashSet::default()) {
             self.check_type_alias_in_sendable_scope(node);
+        } else {
+            self.add(node, Fault::SendablePropType);
         }
     }
     pub(super) fn handle_sendable_interface_property(&mut self, node: P<Node>) {
@@ -67,10 +67,10 @@ impl ArkTsLinter<'_> {
         if !self.is_sendable_class_or_interface(parent_type) {
             return;
         }
-        if !self.is_sendable_type_node(typ, false, &mut FxHashSet::default()) {
-            self.add(node, Fault::SendablePropType);
-        } else {
+        if self.is_sendable_type_node(typ, false, &mut FxHashSet::default()) {
             self.check_type_alias_in_sendable_scope(node);
+        } else {
+            self.add(node, Fault::SendablePropType);
         }
     }
     fn check_type_alias_in_sendable_scope(&mut self, node: P<Node>) {
@@ -131,19 +131,14 @@ impl ArkTsLinter<'_> {
             None
         };
         if let Some(symbol) = symbol {
-            if symbol.flags().intersects(SymbolFlags::TypeAlias) {
-                if let Some(&declaration) =
+            if symbol.flags().intersects(SymbolFlags::TypeAlias)
+                && let Some(&declaration) =
                     symbol.declarations().first().filter(|d| ast::is_type_alias_declaration(**d))
-                {
-                    if !seen.insert(symbol) {
-                        return false;
-                    }
-                    return self.is_sendable_type_node(
-                        declaration.type_node().unwrap(),
-                        shared,
-                        seen,
-                    );
+            {
+                if !seen.insert(symbol) {
+                    return false;
                 }
+                return self.is_sendable_type_node(declaration.type_node().unwrap(), shared, seen);
             }
             if symbol.flags() == SymbolFlags::ConstEnum {
                 return true;
@@ -170,10 +165,10 @@ impl ArkTsLinter<'_> {
         {
             return;
         }
-        if let Some(default_type) = node.as_type_parameter_declaration().default_type {
-            if !self.is_sendable_type_node(default_type, false, &mut FxHashSet::default()) {
-                self.add(default_type, Fault::SendableGenericTypes);
-            }
+        if let Some(default_type) = node.as_type_parameter_declaration().default_type
+            && !self.is_sendable_type_node(default_type, false, &mut FxHashSet::default())
+        {
+            self.add(default_type, Fault::SendableGenericTypes);
         }
     }
     #[expect(
@@ -315,12 +310,11 @@ impl ArkTsLinter<'_> {
         for &statement in self.file.statements().nodes() {
             match statement.kind() {
                 Kind::ExportAssignment => {
-                    if !statement.as_export_assignment().is_export_equals {
-                        if let Some(symbol) =
+                    if !statement.as_export_assignment().is_export_equals
+                        && let Some(symbol) =
                             self.true_symbol_at_location(statement.expression().unwrap())
-                        {
-                            exported.extend(symbol.declarations());
-                        }
+                    {
+                        exported.extend(symbol.declarations());
                     }
                 }
                 Kind::ExportDeclaration => {
@@ -383,14 +377,6 @@ impl ArkTsLinter<'_> {
         matched
     }
     pub(super) fn is_sendable_class_or_interface(&mut self, typ: P<Type>) -> bool {
-        let typ = reduce_reference(typ);
-        if typ.is_class()
-            && typ.symbol().is_some_and(|s| {
-                s.declarations().first().is_some_and(|d| self.has_decorator(*d, "Sendable"))
-            })
-        {
-            return true;
-        }
         fn visit(l: &mut ArkTsLinter<'_>, typ: P<Type>, seen: &mut FxHashSet<P<Type>>) -> bool {
             if !seen.insert(typ) {
                 return false;
@@ -401,6 +387,14 @@ impl ArkTsLinter<'_> {
                 return true;
             }
             l.checker.get_base_types(typ).iter().any(|&base| visit(l, base, seen))
+        }
+        let typ = reduce_reference(typ);
+        if typ.is_class()
+            && typ.symbol().is_some_and(|s| {
+                s.declarations().first().is_some_and(|d| self.has_decorator(*d, "Sendable"))
+            })
+        {
+            return true;
         }
         visit(self, typ, &mut FxHashSet::default())
     }
@@ -444,10 +438,9 @@ impl ArkTsLinter<'_> {
                 .alias()
                 .and_then(|a| a.symbol())
                 .is_some_and(|s| s.flags().intersects(SymbolFlags::TypeAlias))
+                && let Some(original) = self.original_type_alias_declaration(target, seen)
             {
-                if let Some(original) = self.original_type_alias_declaration(target, seen) {
-                    return Some(original);
-                }
+                return Some(original);
             }
         }
         Some(declaration)
@@ -745,12 +738,11 @@ impl ArkTsLinter<'_> {
     }
     fn is_shareable_entity(&mut self, node: P<Node>) -> bool {
         let mut declaration = node;
-        if !ast::is_declaration(node) {
-            if let Some(d) =
+        if !ast::is_declaration(node)
+            && let Some(d) =
                 self.true_symbol_at_location(node).and_then(|s| s.declarations().first().copied())
-            {
-                declaration = d;
-            }
+        {
+            declaration = d;
         }
         if let Some(typ) =
             declaration.type_node().filter(|_| !ast::is_function_like_declaration(declaration))

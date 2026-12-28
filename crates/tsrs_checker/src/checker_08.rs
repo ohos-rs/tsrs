@@ -1870,21 +1870,20 @@ impl Checker {
     ) -> String {
         // ets-loader typescript.js getFullyQualifiedName / getFullyQualifiedNameNoCache:
         // symbol identity is stable for this checker; a containing location bypasses the cache.
-        if containing_location.is_none() {
-            if let Some(name) = self
+        if containing_location.is_none()
+            && let Some(name) = self
                 .qualified_name_cache
                 .as_ref()
                 .and_then(|cache| cache.get(&symbol))
                 .filter(|name| !name.is_empty())
-            {
-                return name.clone();
-            }
+        {
+            return name.clone();
         }
         let name = self.get_fully_qualified_name_no_cache(symbol, containing_location);
-        if containing_location.is_none() {
-            if let Some(cache) = &mut self.qualified_name_cache {
-                cache.insert(symbol, name.clone());
-            }
+        if containing_location.is_none()
+            && let Some(cache) = &mut self.qualified_name_cache
+        {
+            cache.insert(symbol, name.clone());
         }
         name
     }

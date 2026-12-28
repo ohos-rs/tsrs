@@ -195,28 +195,26 @@ impl ArkTsLinter<'_> {
         }
     }
     fn has_call_with_omitted_return_type(&mut self, body: P<Node>) -> bool {
+        fn visit(l: &mut ArkTsLinter<'_>, node: P<Node>, body: P<Node>) -> bool {
+            if node != body && (ast::is_function_like(node) || ast::is_class_like(node)) {
+                return false;
+            }
+            if ast::is_return_statement(node)
+                && let Some(expression) = node
+                    .expression()
+                    .map(ast::skip_parentheses)
+                    .filter(|e| ast::is_call_expression(*e))
+                && l.call_omits_return_type(expression)
+            {
+                return true;
+            }
+            node.for_each_child(&mut |child| visit(l, child, body))
+        }
         if !ast::is_block(body) {
             let expression = ast::skip_parentheses(body);
             if ast::is_call_expression(expression) {
                 return self.call_omits_return_type(expression);
             }
-        }
-        fn visit(l: &mut ArkTsLinter<'_>, node: P<Node>, body: P<Node>) -> bool {
-            if node != body && (ast::is_function_like(node) || ast::is_class_like(node)) {
-                return false;
-            }
-            if ast::is_return_statement(node) {
-                if let Some(expression) = node
-                    .expression()
-                    .map(ast::skip_parentheses)
-                    .filter(|e| ast::is_call_expression(*e))
-                {
-                    if l.call_omits_return_type(expression) {
-                        return true;
-                    }
-                }
-            }
-            node.for_each_child(&mut |child| visit(l, child, body))
         }
         visit(self, body, body)
     }
@@ -488,10 +486,10 @@ impl ArkTsLinter<'_> {
             return;
         }
         name.for_each_child(&mut |child| {
-            if ast::is_binding_element(child) {
-                if let Some(name) = child.name() {
-                    self.count_binding_name_duplicates(name);
-                }
+            if ast::is_binding_element(child)
+                && let Some(name) = child.name()
+            {
+                self.count_binding_name_duplicates(name);
             }
             false
         });

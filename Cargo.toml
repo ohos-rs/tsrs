@@ -36,6 +36,7 @@ commit = "583e9e8b5450c6de49bbe985bd836d7941c7a961"
 oxc-reference = "1cf56806270753cac864b2b6d324280021e5d7a0"
 
 [workspace.dependencies]
+regress = "0.12.0"
 criterion2 = { version = "3.2.0", default-features = false } # Benchmarking
 base64 = { version = "0.23.1", default-features = false, features = ["std"] }
 rustc-hash = "2"

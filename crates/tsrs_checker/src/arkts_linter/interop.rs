@@ -5,14 +5,14 @@ impl ArkTsLinter<'_> {
         match node.kind() {
             Kind::ImportDeclaration => self.handle_interop_import_declaration(node),
             Kind::InterfaceDeclaration | Kind::ClassDeclaration => {
-                self.handle_interop_heritage_clauses(node)
+                self.handle_interop_heritage_clauses(node);
             }
             Kind::NewExpression => self.handle_interop_new_expression(node),
             Kind::ObjectLiteralExpression | Kind::ArrayLiteralExpression => {
-                if let Some(typ) = self.checker.get_contextual_type(node, ContextFlags::None) {
-                    if self.is_literal_initializer_for_sendable_type(typ, node) {
-                        self.add(node, Fault::SendableObjectInitialization);
-                    }
+                if let Some(typ) = self.checker.get_contextual_type(node, ContextFlags::None)
+                    && self.is_literal_initializer_for_sendable_type(typ, node)
+                {
+                    self.add(node, Fault::SendableObjectInitialization);
                 }
             }
             Kind::AsExpression => {
@@ -76,10 +76,10 @@ impl ArkTsLinter<'_> {
         let allow_sdk_sendable = in_sdk
             && tspath::normalize_path(resolved.resolved_file_name).starts_with(&sdk_root)
             && base_name.contains("sendable");
-        if let Some(name) = clause.name() {
-            if !allow_sdk_sendable {
-                self.check_interop_imported_entity(name);
-            }
+        if let Some(name) = clause.name()
+            && !allow_sdk_sendable
+        {
+            self.check_interop_imported_entity(name);
         }
         if let Some(bindings) = clause.named_bindings {
             if ast::is_namespace_import(bindings) {
@@ -174,15 +174,14 @@ impl ArkTsLinter<'_> {
             };
             let base_name = tspath::get_base_file_name(resolved.resolved_file_name);
             if base_name.starts_with("@kit.") && base_name.ends_with(tspath::EXTENSION_DTS) {
-                if !self.checker.compiler_options.ets_loader_path.is_empty() {
-                    if let Some(clause) =
+                if !self.checker.compiler_options.ets_loader_path.is_empty()
+                    && let Some(clause) =
                         declaration.export_clause.filter(|c| ast::is_named_exports(*c))
-                    {
-                        self.check_interop_kit_bindings(
-                            clause.as_named_exports().elements.nodes(),
-                            &base_name,
-                        );
-                    }
+                {
+                    self.check_interop_kit_bindings(
+                        clause.as_named_exports().elements.nodes(),
+                        &base_name,
+                    );
                 }
                 return;
             }
@@ -259,10 +258,9 @@ impl ArkTsLinter<'_> {
         for root in roots {
             if let Some(contents) =
                 self.checker.program.read_file(&tspath::resolve_path(&root, &[&config_name]))
+                && let Ok(parsed) = serde_json::from_str::<KitInfo>(&contents)
             {
-                if let Ok(parsed) = serde_json::from_str::<KitInfo>(&contents) {
-                    info = Some(parsed);
-                }
+                info = Some(parsed);
             }
         }
         if let Some(info) = info {

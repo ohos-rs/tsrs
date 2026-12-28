@@ -269,7 +269,10 @@ and current directory, reading saved files rather than editor overlays.
 
 ### Codec (`tsrs_api_codec`)
 
-Protocol version 10 adds the `commonJsModuleIndicator` node index to the source file record.
+Protocol 11 retains the `commonJsModuleIndicator` index from upstream protocol 10. A 68-byte header carries the
+offset of the ETS parser options, and each 32-byte node record includes the virtual-node flag. Previously the fork
+and upstream used version 10 for different layouts. Upgrade the SDK and server together, including for TS-only
+projects. The decoder rejects version 10.
 
 - `encode_source_file(&'static SourceFile) -> Result<(Vec<u8>, NodeIndexTable), EncodeError>` (Go
   `encoder.EncodeSourceFile`) and

@@ -64,19 +64,15 @@ impl Checker {
             );
         }
         self.check_class_like_declaration(node);
-        if let Some(name) = node.name() {
-            if ast::is_identifier(name)
-                && tsrs_core::ets_contains(
-                    self.compiler_options.ets.components.as_deref(),
-                    name.text(),
-                )
-            {
-                self.error(
-                    Some(name),
-                    &diagnostics::THE_STRUCT_NAME_CANNOT_CONTAIN_RESERVED_TAG_NAME_COLON_0,
-                    &[&name.text()],
-                );
-            }
+        if let Some(name) = node.name()
+            && ast::is_identifier(name)
+            && tsrs_core::ets_contains(self.compiler_options.ets.components.as_deref(), name.text())
+        {
+            self.error(
+                Some(name),
+                &diagnostics::THE_STRUCT_NAME_CANNOT_CONTAIN_RESERVED_TAG_NAME_COLON_0,
+                &[&name.text()],
+            );
         }
         self.check_source_elements(node.members());
         self.register_for_unused_identifiers_check(node);
@@ -118,33 +114,32 @@ impl Checker {
             .as_node()
             .locals()
             .and_then(|locals| locals.lookup(right.text()))
+            && let Some(declaration) = local.value_declaration()
         {
-            if let Some(declaration) = local.value_declaration() {
-                for &decorator in declaration.modifier_nodes() {
-                    if !ast::is_decorator(decorator)
-                        || !ast::is_call_expression(decorator.expression().unwrap())
-                    {
-                        continue;
-                    }
-                    let call = decorator.expression().unwrap();
-                    if !ast::is_identifier(call.expression().unwrap())
-                        || call.arguments().is_empty()
-                        || !ast::is_identifier(call.arguments()[0])
-                    {
-                        continue;
-                    }
-                    let name = call.expression().unwrap().text();
-                    if (tsrs_core::ets_contains(options.extend.decorator.as_deref(), name)
-                        || options.extend.decorator.is_none() && "Extend".contains(name))
-                        && ast::is_identifier(root.expression().unwrap())
-                        && call.arguments()[0].text() == root.expression().unwrap().text()
-                    {
-                        symbol = Some(local);
-                    }
+            for &decorator in declaration.modifier_nodes() {
+                if !ast::is_decorator(decorator)
+                    || !ast::is_call_expression(decorator.expression().unwrap())
+                {
+                    continue;
                 }
-                if ast::has_ets_styles_decorator(declaration, options) {
+                let call = decorator.expression().unwrap();
+                if !ast::is_identifier(call.expression().unwrap())
+                    || call.arguments().is_empty()
+                    || !ast::is_identifier(call.arguments()[0])
+                {
+                    continue;
+                }
+                let name = call.expression().unwrap().text();
+                if (tsrs_core::ets_contains(options.extend.decorator.as_deref(), name)
+                    || options.extend.decorator.is_none() && "Extend".contains(name))
+                    && ast::is_identifier(root.expression().unwrap())
+                    && call.arguments()[0].text() == root.expression().unwrap().text()
+                {
                     symbol = Some(local);
                 }
+            }
+            if ast::has_ets_styles_decorator(declaration, options) {
+                symbol = Some(local);
             }
         }
         let mut parent = node.parent();
@@ -154,13 +149,11 @@ impl Checker {
                     .symbol()
                     .and_then(|s| s.members())
                     .and_then(|members| members.lookup(right.text()))
-                {
-                    if member
+                    && member
                         .value_declaration()
                         .is_some_and(|d| ast::has_ets_styles_decorator(d, options))
-                    {
-                        symbol = Some(member);
-                    }
+                {
+                    symbol = Some(member);
                 }
                 break;
             }

@@ -603,7 +603,9 @@ impl OhSdkPluginExecutor for SdkPluginExecutor {
                 }
             }
         }
-        let (prepared, requests) = if !pending.is_empty() {
+        let (prepared, requests) = if pending.is_empty() {
+            (None, Vec::new())
+        } else {
             let mut resources = vec![ResourceKey::Config(config_index)];
             for &(index, _) in &pending {
                 let key = &keys[index];
@@ -624,8 +626,6 @@ impl OhSdkPluginExecutor for SdkPluginExecutor {
                 })
                 .collect();
             (Some(prepared), requests)
-        } else {
-            (None, Vec::new())
         };
         // No arena-backed snapshots cross this boundary. Completion publishes
         // caches and releases reservations on the host reply, not on waiter drain
@@ -694,9 +694,7 @@ impl OhSdkPluginExecutor for SdkPluginExecutor {
 }
 
 /// Shared by transport and embedded program creation. OH skips missing class exports.
-pub(crate) fn prepare_class_plugins(
-    options: &mut tsrs_core::CompilerOptions,
-) -> crate::ApiResult<()> {
+pub fn prepare_class_plugins(options: &mut tsrs_core::CompilerOptions) -> crate::ApiResult<()> {
     if let Some(executor) = &options.oh_sdk_plugin_executor {
         let mut loaded = Vec::new();
         for plugin in options.oh_sdk_class_check_plugins.take().unwrap_or_default() {
