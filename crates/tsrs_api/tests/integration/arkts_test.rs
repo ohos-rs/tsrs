@@ -151,3 +151,34 @@ fn arkts_linter_uses_esobject_library_in_both_diagnostic_apis() {
     let build = call(&session, "getArkTSBuildDiagnostics", &params);
     assert_eq!(json::marshal(get(&build, "linterDiagnostics")).unwrap(), diagnostics);
 }
+
+#[test]
+fn arkts_styles_checks_explicit_undefined_before_ordinary_return_exemptions() {
+    // OH compiler/ets_options_test.go, "style undefined return checked".
+    let dir = TempDir::new("arkts-style-return");
+    let file = dir.write(
+        "entry.ets",
+        "declare const Paint: MethodDecorator; @Paint function f(): undefined {} function g(): undefined {}",
+    );
+    let session = session(&dir.dir(), false);
+    let request = serde_json::json!({
+        "createPrograms": [{
+            "rootFiles": [file],
+            "compilerOptions": {
+                "strict": false, "noEmit": true, "skipLibCheck": true, "experimentalDecorators": true,
+                "ets": { "styles": { "decorator": "Paint", "component": { "name": "Base", "type": "T", "instance": "BaseInstance" } } }
+            }
+        }]
+    });
+    let created = call(&session, "createSnapshot", &request.to_string());
+    let snapshot = num_of(get(&created, "snapshot"));
+    let handle =
+        project_handle(&session, snapshot, str_of(get(&created, "operation.createdPrograms.0")));
+    let params = format!(r#"{{"snapshot":{snapshot},"project":{handle}}}"#);
+    let diagnostics = call(&session, "getSemanticDiagnostics", &params);
+    let values: serde_json::Value =
+        serde_json::from_str(&json::marshal(&diagnostics).unwrap()).unwrap();
+    let codes: Vec<_> =
+        values.as_array().unwrap().iter().map(|d| d["code"].as_i64().unwrap()).collect();
+    assert_eq!(codes, vec![28003]);
+}

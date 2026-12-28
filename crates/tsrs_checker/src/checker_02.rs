@@ -2468,11 +2468,11 @@ impl Checker {
         // Functions with an explicitly specified return type that includes `void` or is exactly `any` or `undefined` don't
         // need any return statements.
         if let Some(t) = t
-            && (self.maybe_type_of_kind(t, TypeFlags::Void)
-                || t.flags().intersects(TypeFlags::Any | TypeFlags::Undefined))
+            && (self.maybe_type_of_kind(t, TypeFlags::Void) || t.flags().intersects(TypeFlags::Any))
         {
             return;
         }
+        // OH checker.go checks explicit Styles and Extend return types before exempting undefined.
         if self.check_ets_style_return_type(fn_, return_type) {
             return;
         }
