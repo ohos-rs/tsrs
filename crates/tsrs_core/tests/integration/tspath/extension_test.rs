@@ -6,6 +6,9 @@ fn declaration_file_extension_is_a_slice_of_the_path() {
     // that make the base name a copy must still land on the extension.
     for (path, ext) in [
         ("a/b.d.ts", ".d.ts"),
+        ("a/b.d.ets", ".d.ets"),
+        ("/sdk/api.d.ets", ".d.ets"),
+        ("/src/input.ets", ""),
         ("a/b.d.mts", ".d.mts"),
         ("b.d.json.ts", ".d.json.ts"),
         ("a/b.d.ts/", ".d.ts"),

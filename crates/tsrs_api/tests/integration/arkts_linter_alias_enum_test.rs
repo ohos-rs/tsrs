@@ -90,3 +90,9 @@ export const forbidden: any = 0;
     );
     assert_eq!(codes, vec![29, 8]);
 }
+
+#[test]
+fn arkts_linter_reports_sendable_in_malformed_argument_lists() {
+    // OH parseDecoratedExpression retains the decorator for handleDecorator.
+    assert_eq!(linter_codes("handle(@Sendable param: string) {}"), vec![180]);
+}

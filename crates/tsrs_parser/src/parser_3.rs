@@ -2626,6 +2626,11 @@ impl Parser {
         }
         let node_pos = self.node_pos();
         self.parse_error_at(node_pos, node_pos, &diagnostics::EXPRESSION_EXPECTED, &[]);
+        // OH parser.go parseDecoratedExpression keeps invalid ETS decorators visible to the linter.
+        if self.script_kind == ScriptKind::ETS {
+            let node = self.factory.new_missing_declaration(modifiers);
+            return self.finish_node(node, pos);
+        }
         self.create_missing_identifier()
     }
 

@@ -206,7 +206,7 @@ pub fn extension_is_one_of(ext: &str, extensions: &[&str]) -> bool {
 
 /// The declaration extension at the end of `file_name`, as a slice of it; empty when there is none.
 ///
-/// `.d.ts`, `.d.mts`, `.d.cts` or a custom `.d.x.ts`. Borrowed because every module-resolution probe asks
+/// `.d.ts`, `.d.mts`, `.d.cts`, `.d.ets` or a custom `.d.x.ts`. Borrowed because every module-resolution probe asks
 /// `is_declaration_file_name` (notes/perf-reparse-cloner.md).
 pub fn get_declaration_file_extension(file_name: &str) -> &str {
     let trimmed = remove_trailing_directory_separator(file_name);
@@ -222,7 +222,7 @@ pub fn get_declaration_file_extension(file_name: &str) -> &str {
                 0
             }
         }
-        b'm' | b'c'
+        b'm' | b'c' | b'e'
             if bytes.len() >= 6
                 && bytes[bytes.len() - 4] == b'.'
                 && bytes[bytes.len() - 5] == b'd'
