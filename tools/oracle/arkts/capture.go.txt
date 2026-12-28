@@ -1,4 +1,4 @@
-// Temporary instrumentation installed by capture.py into the reference compiler.
+// Temporary instrumentation overlaid by capture.mjs into the reference compiler.
 package compiler
 
 import (

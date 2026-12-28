@@ -102,9 +102,9 @@ cargo test -p tsrs_cli --test integration arkts::
 node npm/build.mjs --sdk-only
 cargo test -p tsrs_module -p tsrs_tsoptions -p tsrs_api_codec -p tsrs_api
 node tools/node-api/tests/arkts.mjs
-python3 tools/oracle/arkts/run.py --source /path/to/openharmony/third_party/typescript --reference /path/to/tsgo-ohos
-python3 tools/oracle/arkts/capture.py --reference-source target/reference/typescript-ohos
-python3 tools/oracle/arkts/semantic.py --reference /path/to/tsgo-ohos
+node tools/oracle/arkts/run.mjs --source /path/to/openharmony/third_party/typescript --reference /path/to/tsgo-ohos
+node tools/oracle/arkts/capture.mjs --reference-source target/reference/typescript-ohos
+node tools/oracle/arkts/semantic.mjs --reference /path/to/tsgo-ohos --timeout 180
 TSRS_ARKTS_REFERENCE=/absolute/path/to/tsgo-ohos cargo test -p tsrs_cli --test integration arkts::annotation_reference_programs
 ```
 
@@ -115,6 +115,7 @@ run through the fork's `internal/compiler`, `internal/module` and `internal/pars
 exposes those host options in tsconfig for standalone CLI use. Validation results and TypeScript regression
 comparisons are recorded in `notes/arkts-port.md`.
 
-The linter differential compares 1,003 inputs; compiler fixtures captured from the pinned OH Go tests contribute
-243 distinct programs. Diagnostic code, category, positions, text, chains and order must all match. These suites
-are evidence for the port, not proof that every possible SDK project has been exercised.
+Both differential tools compare complete diagnostic responses, including order, positions and related information.
+The linter run at OpenHarmony TypeScript `7ec8a71f1` covers 1,004 inputs. The compiler run uses 243 distinct programs
+captured from the pinned OH Go tests. Each tool writes every difference to its JSON report and exits with a
+nonzero status if any response differs. Use a longer per-request timeout for the flow-depth fixtures in debug builds.
