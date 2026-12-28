@@ -1,7 +1,7 @@
-# tsrs dynamic ArkTS API and binary AST protocol 10.
+# tsrs dynamic ArkTS API and binary AST protocol 11.
 --- a/src/api/node/node.generated.ts
 +++ b/src/api/node/node.generated.ts
-@@ -531,6 +531,10 @@
+@@ -551,6 +551,10 @@ export class RemoteNode extends RemoteNodeBase implements Node {
          return (this.data & (1 << 24)) !== 0;
      }
  
@@ -12,7 +12,7 @@
      get isNameFirst(): boolean {
          return (this.data & (1 << 25)) !== 0;
      }
-@@ -588,7 +592,7 @@
+@@ -608,7 +612,7 @@ export class RemoteNode extends RemoteNodeBase implements Node {
      get phaseModifier(): SyntaxKind | undefined {
          switch (this.kind) {
              case SyntaxKind.ImportClause: {
@@ -21,13 +21,13 @@
                  if (idx === 0) return undefined;
                  return idx === 1 ? SyntaxKind.TypeKeyword : idx === 2 ? SyntaxKind.DeferKeyword : idx === 3 ? SyntaxKind.SourceKeyword : undefined;
              }
-@@ -721,6 +725,9 @@
-     }
+@@ -742,6 +746,9 @@ export class RemoteNode extends RemoteNodeBase implements Node {
      get equalsToken(): RemoteNode | undefined {
          return this.getNamedChild("equalsToken") as RemoteNode;
-+    }
+     }
 +    get etsBody(): RemoteNode | undefined {
 +        return this.getNamedChild("etsBody") as RemoteNode;
-     }
++    }
      get exclamationToken(): RemoteNode | undefined {
          return this.getNamedChild("exclamationToken") as RemoteNode;
+     }

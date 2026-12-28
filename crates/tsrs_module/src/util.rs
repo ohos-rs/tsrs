@@ -179,7 +179,7 @@ pub fn get_resolution_diagnostic(
         return None;
     }
 
-    match resolved_module.extension {
+    match resolved_module.extension() {
         tspath::EXTENSION_ETS
         | tspath::EXTENSION_DETS
         | tspath::EXTENSION_TS

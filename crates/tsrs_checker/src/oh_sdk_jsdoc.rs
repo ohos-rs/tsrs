@@ -43,7 +43,7 @@ pub struct OhSdkUseFact {
     pub function: String,
 }
 #[derive(Default)]
-pub(crate) struct OhSdkState {
+pub struct OhSdkState {
     pub enabled: bool,
     uses: FxHashMap<String, std::collections::BTreeMap<String, OhSdkUseFact>>,
     files: FxHashMap<ast::NodeId, OhSdkFileFacts>,
@@ -67,7 +67,14 @@ struct PendingSyscapBatch {
 // enlarging the program does not enlarge this window.
 const MAX_IN_FLIGHT_SYSCAP_BATCHES: usize = 2;
 impl OhSdkState {
-    fn file_facts(&mut self, file: P<SourceFile>, options: &CompilerOptions) -> &OhSdkFileFacts {
+    pub fn cached_file_count(&self) -> usize {
+        self.files.len()
+    }
+    pub fn file_facts(
+        &mut self,
+        file: P<SourceFile>,
+        options: &CompilerOptions,
+    ) -> &OhSdkFileFacts {
         self.files
             .entry(ast::get_node_id(file.as_node()))
             .or_insert_with(|| OhSdkFileFacts::new(file, options))
@@ -75,20 +82,20 @@ impl OhSdkState {
 }
 // These are the original OH declaration-use predicates, evaluated once for
 // each immutable SourceFile ID, never for a path that can acquire new contents.
-struct OhSdkFileFacts {
+pub struct OhSdkFileFacts {
     normalized: String,
     base: String,
-    api_module: String,
-    system: bool,
+    pub api_module: String,
+    pub system: bool,
     project: bool,
-    project_available: bool,
-    sdk: bool,
-    card: bool,
-    ohos_test: bool,
-    ts_implementation: bool,
-    arkui: bool,
-    device_info: bool,
-    whitelist: &'static [&'static str],
+    pub project_available: bool,
+    pub sdk: bool,
+    pub card: bool,
+    pub ohos_test: bool,
+    pub ts_implementation: bool,
+    pub arkui: bool,
+    pub device_info: bool,
+    pub whitelist: &'static [&'static str],
 }
 impl OhSdkFileFacts {
     fn new(file: P<SourceFile>, o: &CompilerOptions) -> Self {
@@ -1390,7 +1397,3 @@ impl PermissionExpression<'_> {
         result.finish = true;
     }
 }
-
-#[cfg(test)]
-#[path = "oh_sdk_jsdoc_test.rs"]
-mod tests;

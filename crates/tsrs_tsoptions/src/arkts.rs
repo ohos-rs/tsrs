@@ -4,7 +4,7 @@ use crate::parsinghelpers::{IsZero, ToOptionsValue};
 use std::sync::Arc;
 use tsrs_core::{EtsOptions, json};
 
-pub(crate) static OPTIONS: &[CommandLineOption] = &[
+pub static OPTIONS: &[CommandLineOption] = &[
     CommandLineOption {
         name: "ets",
         kind: CommandLineOptionKind::Object,
@@ -182,7 +182,7 @@ const fn host_option(name: &'static str, kind: CommandLineOptionKind) -> Command
     }
 }
 
-pub(crate) fn parse_ets(
+pub fn parse_ets(
     value: &CompilerOptionsValue,
 ) -> Result<Arc<EtsOptions>, serde_json::Error> {
     serde_json::from_str(&crate::tsconfigparsing::stringify_json(value))

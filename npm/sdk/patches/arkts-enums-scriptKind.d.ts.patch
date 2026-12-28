@@ -1,0 +1,9 @@
+# tsrs dynamic ArkTS API and binary AST protocol 11.
+--- a/enums/scriptKind.d.ts
++++ b/enums/scriptKind.d.ts
+@@ -7,4 +7,5 @@ export declare enum ScriptKind {
+     TS = 3,
+     TSX = 4,
+     JSON = 6,
++    ETS = 8,
+ }

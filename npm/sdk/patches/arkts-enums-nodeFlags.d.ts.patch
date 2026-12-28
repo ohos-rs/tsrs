@@ -1,0 +1,14 @@
+# tsrs dynamic ArkTS API and binary AST protocol 11.
+--- a/enums/nodeFlags.d.ts
++++ b/enums/nodeFlags.d.ts
+@@ -31,6 +31,10 @@ export declare enum NodeFlags {
+     PossiblyContainsDeprecatedTag = 1 << 26,
+     Unreachable = 1 << 27,
+     ReparserTransformedLiteral = 1 << 28,
++    Struct = 536870912,
++    EtsComponent = 1073741824,
++    Annotation = 1073741824,
++    KitImport = 2147483648,
+     BlockScoped = Let | Const | Using,
+     Constant = Const | Using,
+     AwaitUsing = Const | Using,

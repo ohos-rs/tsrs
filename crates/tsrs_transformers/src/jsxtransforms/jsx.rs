@@ -1122,7 +1122,7 @@ impl JSXTransformer {
 fn add_line_of_jsx_text(b: &mut String, trimmed_line: &str, is_initial: bool) {
     // We do not escape the string here as that is handled by the printer
     // when it emits the literal. We do, however, need to decode JSX entities.
-    let decoded = decode_entities(trimmed_line);
+    let decoded = decode_entities(&stringutil::encode_js_string(trimmed_line));
     if !is_initial {
         b.push(' ');
     }
@@ -1288,7 +1288,8 @@ fn decode_entity(entity: &str) -> Option<stringutil::Rune> {
             return result;
         }
 
-        return u32::from_str_radix(entity, base).ok();
+        // Go: `strconv.ParseInt(entity, base, 32)`, so a value above `i32::MAX` stays text.
+        return i32::from_str_radix(entity, base).ok().map(i32::cast_unsigned);
     }
 
     entities(entity)

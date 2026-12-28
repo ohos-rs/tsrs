@@ -11,7 +11,7 @@ use crate::kind::Kind;
 use crate::nodeflags::NodeFlags;
 use crate::symbol::{Symbol, SymbolTable};
 use crate::tokenflags::TokenFlags;
-use crate::visitor::{NodeVisitor, required_child, same_map_nodes};
+use crate::visitor::{NodeVisitor, required_child, required_nilable_child, same_map_nodes};
 
 // ── Base structs ──────────────────────────────────────────────────────────
 
@@ -171,6 +171,26 @@ pub struct UnionOrIntersectionTypeNodeBase {
 pub struct JSDocTagBase {
     pub(crate) tag_name: P<Node>,
     pub(crate) comment: Option<P<NodeList>>,
+}
+
+pub struct CaseOrDefaultClauseBase {
+    pub statements: P<NodeList>,
+    pub fallthrough_flow_node: OwnedCell<Option<P<FlowNode>>>,
+}
+
+impl CaseOrDefaultClauseBase {
+    #[inline]
+    pub fn statements(&self) -> P<NodeList> {
+        self.statements
+    }
+    #[inline]
+    pub fn fallthrough_flow_node(&self) -> Option<P<FlowNode>> {
+        self.fallthrough_flow_node.get()
+    }
+    #[inline]
+    pub fn set_fallthrough_flow_node(&self, value: Option<P<FlowNode>>) {
+        self.fallthrough_flow_node.set(value);
+    }
 }
 
 pub struct JSDocCommentBase {
@@ -426,28 +446,46 @@ impl CaseBlock {
     }
 }
 
-pub struct CaseOrDefaultClause {
-    pub expression: Option<P<Node>>,
-    pub statements: P<NodeList>,
-    pub fallthrough_flow_node: OwnedCell<Option<P<FlowNode>>>,
+pub struct CaseClause {
+    pub case_or_default_clause_base: CaseOrDefaultClauseBase,
+    pub expression: P<Node>,
 }
 
-impl CaseOrDefaultClause {
+impl CaseClause {
     #[inline]
-    pub fn expression(&self) -> Option<P<Node>> {
+    pub fn expression(&self) -> P<Node> {
         self.expression
     }
     #[inline]
     pub fn statements(&self) -> P<NodeList> {
-        self.statements
+        self.case_or_default_clause_base.statements
     }
     #[inline]
     pub fn fallthrough_flow_node(&self) -> Option<P<FlowNode>> {
-        self.fallthrough_flow_node.get()
+        self.case_or_default_clause_base.fallthrough_flow_node.get()
     }
     #[inline]
     pub fn set_fallthrough_flow_node(&self, value: Option<P<FlowNode>>) {
-        self.fallthrough_flow_node.set(value);
+        self.case_or_default_clause_base.fallthrough_flow_node.set(value);
+    }
+}
+
+pub struct DefaultClause {
+    pub case_or_default_clause_base: CaseOrDefaultClauseBase,
+}
+
+impl DefaultClause {
+    #[inline]
+    pub fn statements(&self) -> P<NodeList> {
+        self.case_or_default_clause_base.statements
+    }
+    #[inline]
+    pub fn fallthrough_flow_node(&self) -> Option<P<FlowNode>> {
+        self.case_or_default_clause_base.fallthrough_flow_node.get()
+    }
+    #[inline]
+    pub fn set_fallthrough_flow_node(&self, value: Option<P<FlowNode>>) {
+        self.case_or_default_clause_base.fallthrough_flow_node.set(value);
     }
 }
 
@@ -3536,21 +3574,23 @@ impl JSDocTypedefTag {
 
 pub struct JSDocSignature {
     declaration_base: DeclarationBase,
-    pub function_like_base: FunctionLikeBase,
+    pub type_parameters: Option<P<NodeList>>,
+    pub parameters: P<NodeList>,
+    pub type_: Option<P<Node>>,
 }
 
 impl JSDocSignature {
     #[inline]
     pub fn type_parameters(&self) -> Option<P<NodeList>> {
-        self.function_like_base.type_parameters.get()
+        self.type_parameters
     }
     #[inline]
-    pub fn parameters(&self) -> Option<P<NodeList>> {
-        self.function_like_base.parameters.get()
+    pub fn parameters(&self) -> P<NodeList> {
+        self.parameters
     }
     #[inline]
     pub fn type_(&self) -> Option<P<Node>> {
-        self.function_like_base.type_.get()
+        self.type_
     }
 }
 
@@ -3950,7 +3990,8 @@ pub enum NodeData {
     WithStatement(&'static WithStatement),
     SwitchStatement(&'static SwitchStatement),
     CaseBlock(&'static CaseBlock),
-    CaseOrDefaultClause(&'static CaseOrDefaultClause),
+    CaseClause(&'static CaseClause),
+    DefaultClause(&'static DefaultClause),
     ThrowStatement(&'static ThrowStatement),
     TryStatement(&'static TryStatement),
     CatchClause(&'static CatchClause),
@@ -4150,7 +4191,8 @@ pub enum NodeDataTag {
     WithStatement,
     SwitchStatement,
     CaseBlock,
-    CaseOrDefaultClause,
+    CaseClause,
+    DefaultClause,
     ThrowStatement,
     TryStatement,
     CatchClause,
@@ -4330,7 +4372,7 @@ pub enum NodeDataTag {
 
 impl NodeDataTag {
     /// The number of variants: every `u8` below it is a tag (`NodeHeaderWord::data_tag` checks this in debug builds).
-    pub(crate) const COUNT: u8 = 194;
+    pub(crate) const COUNT: u8 = 195;
 }
 
 impl NodePayload for Identifier {
@@ -4384,8 +4426,11 @@ impl NodePayload for SwitchStatement {
 impl NodePayload for CaseBlock {
     const TAG: NodeDataTag = NodeDataTag::CaseBlock;
 }
-impl NodePayload for CaseOrDefaultClause {
-    const TAG: NodeDataTag = NodeDataTag::CaseOrDefaultClause;
+impl NodePayload for CaseClause {
+    const TAG: NodeDataTag = NodeDataTag::CaseClause;
+}
+impl NodePayload for DefaultClause {
+    const TAG: NodeDataTag = NodeDataTag::DefaultClause;
 }
 impl NodePayload for ThrowStatement {
     const TAG: NodeDataTag = NodeDataTag::ThrowStatement;
@@ -4919,7 +4964,8 @@ impl Node {
             NodeDataTag::WithStatement => NodeData::WithStatement(self.payload()),
             NodeDataTag::SwitchStatement => NodeData::SwitchStatement(self.payload()),
             NodeDataTag::CaseBlock => NodeData::CaseBlock(self.payload()),
-            NodeDataTag::CaseOrDefaultClause => NodeData::CaseOrDefaultClause(self.payload()),
+            NodeDataTag::CaseClause => NodeData::CaseClause(self.payload()),
+            NodeDataTag::DefaultClause => NodeData::DefaultClause(self.payload()),
             NodeDataTag::ThrowStatement => NodeData::ThrowStatement(self.payload()),
             NodeDataTag::TryStatement => NodeData::TryStatement(self.payload()),
             NodeDataTag::CatchClause => NodeData::CatchClause(self.payload()),
@@ -5298,10 +5344,19 @@ impl Node {
         self.payload()
     }
     #[inline]
-    pub fn as_case_or_default_clause(&self) -> &'static CaseOrDefaultClause {
+    pub fn as_case_clause(&self) -> &'static CaseClause {
         assert!(
-            self.data_tag() == NodeDataTag::CaseOrDefaultClause,
-            "as_case_or_default_clause called on {:?}",
+            self.data_tag() == NodeDataTag::CaseClause,
+            "as_case_clause called on {:?}",
+            self.kind()
+        );
+        self.payload()
+    }
+    #[inline]
+    pub fn as_default_clause(&self) -> &'static DefaultClause {
+        assert!(
+            self.data_tag() == NodeDataTag::DefaultClause,
+            "as_default_clause called on {:?}",
             self.kind()
         );
         self.payload()
@@ -6815,9 +6870,8 @@ impl Node {
             NodeDataTag::WithStatement => self.payload::<WithStatement>().for_each_child(v),
             NodeDataTag::SwitchStatement => self.payload::<SwitchStatement>().for_each_child(v),
             NodeDataTag::CaseBlock => self.payload::<CaseBlock>().for_each_child(v),
-            NodeDataTag::CaseOrDefaultClause => {
-                self.payload::<CaseOrDefaultClause>().for_each_child(v)
-            }
+            NodeDataTag::CaseClause => self.payload::<CaseClause>().for_each_child(v),
+            NodeDataTag::DefaultClause => self.payload::<DefaultClause>().for_each_child(v),
             NodeDataTag::ThrowStatement => self.payload::<ThrowStatement>().for_each_child(v),
             NodeDataTag::TryStatement => self.payload::<TryStatement>().for_each_child(v),
             NodeDataTag::CatchClause => self.payload::<CatchClause>().for_each_child(v),
@@ -7115,9 +7169,8 @@ impl Node {
                 self.payload::<SwitchStatement>().visit_each_child(node, v)
             }
             NodeDataTag::CaseBlock => self.payload::<CaseBlock>().visit_each_child(node, v),
-            NodeDataTag::CaseOrDefaultClause => {
-                self.payload::<CaseOrDefaultClause>().visit_each_child(node, v)
-            }
+            NodeDataTag::CaseClause => self.payload::<CaseClause>().visit_each_child(node, v),
+            NodeDataTag::DefaultClause => self.payload::<DefaultClause>().visit_each_child(node, v),
             NodeDataTag::ThrowStatement => {
                 self.payload::<ThrowStatement>().visit_each_child(node, v)
             }
@@ -7539,9 +7592,8 @@ impl Node {
             NodeDataTag::WithStatement => self.payload::<WithStatement>().clone_node(node, f),
             NodeDataTag::SwitchStatement => self.payload::<SwitchStatement>().clone_node(node, f),
             NodeDataTag::CaseBlock => self.payload::<CaseBlock>().clone_node(node, f),
-            NodeDataTag::CaseOrDefaultClause => {
-                self.payload::<CaseOrDefaultClause>().clone_node(node, f)
-            }
+            NodeDataTag::CaseClause => self.payload::<CaseClause>().clone_node(node, f),
+            NodeDataTag::DefaultClause => self.payload::<DefaultClause>().clone_node(node, f),
             NodeDataTag::ThrowStatement => self.payload::<ThrowStatement>().clone_node(node, f),
             NodeDataTag::TryStatement => self.payload::<TryStatement>().clone_node(node, f),
             NodeDataTag::CatchClause => self.payload::<CatchClause>().clone_node(node, f),
@@ -7876,8 +7928,8 @@ impl Node {
     }
 
     pub fn name(&self) -> Option<P<Node>> {
-        const OFFSETS: [(usize, bool); 194] = {
-            let mut offsets = [(0, false); 194];
+        const OFFSETS: [(usize, bool); 195] = {
+            let mut offsets = [(0, false); 195];
             offsets[NodeDataTag::VariableDeclaration as usize] =
                 (std::mem::offset_of!(NodeAlloc<VariableDeclaration>, data.name), false);
             offsets[NodeDataTag::ParameterDeclaration as usize] =
@@ -8010,8 +8062,8 @@ impl Node {
     }
 
     pub fn modifiers(&self) -> Option<P<ModifierList>> {
-        const OFFSETS: [usize; 194] = {
-            let mut offsets = [0; 194];
+        const OFFSETS: [usize; 195] = {
+            let mut offsets = [0; 195];
             offsets[NodeDataTag::VariableStatement as usize] =
                 std::mem::offset_of!(NodeAlloc<VariableStatement>, data.modifiers_base.modifiers);
             offsets[NodeDataTag::ParameterDeclaration as usize] = std::mem::offset_of!(
@@ -8240,9 +8292,27 @@ impl Node {
         }
     }
 
+    pub fn case_or_default_clause_data(&self) -> Option<&'static CaseOrDefaultClauseBase> {
+        const OFFSETS: [usize; 195] = {
+            let mut offsets = [0; 195];
+            offsets[NodeDataTag::CaseClause as usize] =
+                std::mem::offset_of!(NodeAlloc<CaseClause>, data.case_or_default_clause_base);
+            offsets[NodeDataTag::DefaultClause as usize] =
+                std::mem::offset_of!(NodeAlloc<DefaultClause>, data.case_or_default_clause_base);
+            offsets
+        };
+        let offset = OFFSETS[self.data_tag() as usize];
+        if offset == 0 {
+            return None;
+        }
+        // SAFETY: the tag selects the concrete allocation and its embedded CaseOrDefaultClauseBase. Both
+        // allocation forms have the same data offset, and the arena keeps the field alive.
+        Some(unsafe { tsrs_core::ptr::arena_neighbor(self, offset as isize) })
+    }
+
     pub(crate) fn flow_node_base(&self) -> Option<&'static FlowNodeBase> {
-        const OFFSETS: [usize; 194] = {
-            let mut offsets = [0; 194];
+        const OFFSETS: [usize; 195] = {
+            let mut offsets = [0; 195];
             offsets[NodeDataTag::QualifiedName as usize] =
                 std::mem::offset_of!(NodeAlloc<QualifiedName>, data.flow_node_base);
             offsets[NodeDataTag::EmptyStatement as usize] =
@@ -8347,8 +8417,8 @@ impl Node {
     }
 
     pub fn declaration_data(&self) -> Option<&'static DeclarationBase> {
-        const OFFSETS: [usize; 194] = {
-            let mut offsets = [0; 194];
+        const OFFSETS: [usize; 195] = {
+            let mut offsets = [0; 195];
             offsets[NodeDataTag::VariableDeclaration as usize] =
                 std::mem::offset_of!(NodeAlloc<VariableDeclaration>, data.declaration_base);
             offsets[NodeDataTag::ParameterDeclaration as usize] =
@@ -8479,8 +8549,8 @@ impl Node {
     }
 
     pub fn exportable_data(&self) -> Option<&'static ExportableBase> {
-        const OFFSETS: [usize; 194] = {
-            let mut offsets = [0; 194];
+        const OFFSETS: [usize; 195] = {
+            let mut offsets = [0; 195];
             offsets[NodeDataTag::VariableDeclaration as usize] =
                 std::mem::offset_of!(NodeAlloc<VariableDeclaration>, data.exportable_base);
             offsets[NodeDataTag::BindingElement as usize] =
@@ -8525,8 +8595,8 @@ impl Node {
     }
 
     pub fn locals_container_data(&self) -> Option<&'static LocalsContainerBase> {
-        const OFFSETS: [usize; 194] = {
-            let mut offsets = [0; 194];
+        const OFFSETS: [usize; 195] = {
+            let mut offsets = [0; 195];
             offsets[NodeDataTag::ForStatement as usize] =
                 std::mem::offset_of!(NodeAlloc<ForStatement>, data.locals_container_base);
             offsets[NodeDataTag::ForInOrOfStatement as usize] =
@@ -8607,10 +8677,6 @@ impl Node {
                 NodeAlloc<ConstructorTypeNode>,
                 data.function_like_base.locals_container_base
             );
-            offsets[NodeDataTag::JSDocSignature as usize] = std::mem::offset_of!(
-                NodeAlloc<JSDocSignature>,
-                data.function_like_base.locals_container_base
-            );
             offsets[NodeDataTag::SourceFile as usize] =
                 std::mem::offset_of!(NodeAlloc<SourceFile>, data.locals_container_base);
             offsets[NodeDataTag::ModuleDeclaration as usize] =
@@ -8627,8 +8693,8 @@ impl Node {
     }
 
     pub fn function_like_data(&self) -> Option<&'static FunctionLikeBase> {
-        const OFFSETS: [usize; 194] = {
-            let mut offsets = [0; 194];
+        const OFFSETS: [usize; 195] = {
+            let mut offsets = [0; 195];
             offsets[NodeDataTag::FunctionDeclaration as usize] =
                 std::mem::offset_of!(NodeAlloc<FunctionDeclaration>, data.function_like_base);
             offsets[NodeDataTag::CallSignatureDeclaration as usize] =
@@ -8659,8 +8725,6 @@ impl Node {
                 std::mem::offset_of!(NodeAlloc<FunctionTypeNode>, data.function_like_base);
             offsets[NodeDataTag::ConstructorTypeNode as usize] =
                 std::mem::offset_of!(NodeAlloc<ConstructorTypeNode>, data.function_like_base);
-            offsets[NodeDataTag::JSDocSignature as usize] =
-                std::mem::offset_of!(NodeAlloc<JSDocSignature>, data.function_like_base);
             offsets
         };
         let offset = OFFSETS[self.data_tag() as usize];
@@ -8673,8 +8737,8 @@ impl Node {
     }
 
     pub fn class_like_data(&self) -> Option<&'static ClassLikeBase> {
-        const OFFSETS: [usize; 194] = {
-            let mut offsets = [0; 194];
+        const OFFSETS: [usize; 195] = {
+            let mut offsets = [0; 195];
             offsets[NodeDataTag::ClassDeclaration as usize] =
                 std::mem::offset_of!(NodeAlloc<ClassDeclaration>, data.class_like_base);
             offsets[NodeDataTag::ClassExpression as usize] =
@@ -8691,8 +8755,8 @@ impl Node {
     }
 
     pub fn body_data(&self) -> Option<&'static BodyBase> {
-        const OFFSETS: [usize; 194] = {
-            let mut offsets = [0; 194];
+        const OFFSETS: [usize; 195] = {
+            let mut offsets = [0; 195];
             offsets[NodeDataTag::FunctionDeclaration as usize] =
                 std::mem::offset_of!(NodeAlloc<FunctionDeclaration>, data.body_base);
             offsets[NodeDataTag::ConstructorDeclaration as usize] =
@@ -8721,8 +8785,8 @@ impl Node {
     }
 
     pub fn literal_like_data(&self) -> Option<&'static LiteralLikeNodeBase> {
-        const OFFSETS: [usize; 194] = {
-            let mut offsets = [0; 194];
+        const OFFSETS: [usize; 195] = {
+            let mut offsets = [0; 195];
             offsets[NodeDataTag::StringLiteral as usize] =
                 std::mem::offset_of!(NodeAlloc<StringLiteral>, data.literal_like_node_base);
             offsets[NodeDataTag::NumericLiteral as usize] =
@@ -8763,8 +8827,8 @@ impl Node {
     }
 
     pub fn template_literal_like_data(&self) -> Option<&'static TemplateLiteralLikeNodeBase> {
-        const OFFSETS: [usize; 194] = {
-            let mut offsets = [0; 194];
+        const OFFSETS: [usize; 195] = {
+            let mut offsets = [0; 195];
             offsets[NodeDataTag::NoSubstitutionTemplateLiteral as usize] = std::mem::offset_of!(
                 NodeAlloc<NoSubstitutionTemplateLiteral>,
                 data.template_literal_like_node_base
@@ -9302,39 +9366,48 @@ impl NodeFactory {
         node
     }
 
-    pub fn new_case_or_default_clause(
-        &self,
-        kind: Kind,
-        expression: Option<P<Node>>,
-        statements: P<NodeList>,
-    ) -> P<Node> {
-        assert!(
-            matches!(kind, Kind::CaseClause | Kind::DefaultClause),
-            "Invalid node kind for CaseOrDefaultClause"
-        );
+    pub fn new_case_clause(&self, expression: P<Node>, statements: P<NodeList>) -> P<Node> {
         self.new_node(
-            kind,
-            CaseOrDefaultClause {
+            Kind::CaseClause,
+            CaseClause {
+                case_or_default_clause_base: CaseOrDefaultClauseBase {
+                    statements,
+                    fallthrough_flow_node: OwnedCell::new(None),
+                },
                 expression,
-                statements,
-                fallthrough_flow_node: OwnedCell::new(None),
             },
         )
     }
 
-    pub fn update_case_or_default_clause(
+    pub fn update_case_clause(
         &self,
         node: P<Node>,
-        expression: Option<P<Node>>,
+        expression: P<Node>,
         statements: P<NodeList>,
     ) -> P<Node> {
-        let data = node.as_case_or_default_clause();
+        let data = node.as_case_clause();
         if expression != data.expression() || statements != data.statements() {
-            return update_node(
-                self.new_case_or_default_clause(node.kind(), expression, statements),
-                node,
-                &self.hooks,
-            );
+            return update_node(self.new_case_clause(expression, statements), node, &self.hooks);
+        }
+        node
+    }
+
+    pub fn new_default_clause(&self, statements: P<NodeList>) -> P<Node> {
+        self.new_node(
+            Kind::DefaultClause,
+            DefaultClause {
+                case_or_default_clause_base: CaseOrDefaultClauseBase {
+                    statements,
+                    fallthrough_flow_node: OwnedCell::new(None),
+                },
+            },
+        )
+    }
+
+    pub fn update_default_clause(&self, node: P<Node>, statements: P<NodeList>) -> P<Node> {
+        let data = node.as_default_clause();
+        if statements != data.statements() {
+            return update_node(self.new_default_clause(statements), node, &self.hooks);
         }
         node
     }
@@ -11414,6 +11487,8 @@ impl NodeFactory {
         equals_greater_than_token: Option<P<Node>>,
         body: Option<P<Node>>,
     ) -> P<Node> {
+        let equals_greater_than_token = equals_greater_than_token
+            .or_else(|| Some(self.new_token(Kind::EqualsGreaterThanToken)));
         self.new_node(
             Kind::ArrowFunction,
             ArrowFunction {
@@ -14055,23 +14130,16 @@ impl NodeFactory {
     pub fn new_jsdoc_signature(
         &self,
         type_parameters: Option<P<NodeList>>,
-        parameters: Option<P<NodeList>>,
+        parameters: P<NodeList>,
         type_node: Option<P<Node>>,
     ) -> P<Node> {
         self.new_node(
             Kind::JSDocSignature,
             JSDocSignature {
                 declaration_base: DeclarationBase { symbol: OwnedCell::new(None) },
-                function_like_base: FunctionLikeBase {
-                    locals_container_base: LocalsContainerBase {
-                        locals: OwnedCell::new(None),
-                        next_container: OwnedCell::new(None),
-                    },
-                    type_parameters: OwnedCell::new(type_parameters),
-                    parameters: OwnedCell::new(parameters),
-                    type_: OwnedCell::new(type_node),
-                    full_signature: OwnedCell::new(None),
-                },
+                type_parameters,
+                parameters,
+                type_: type_node,
             },
         )
     }
@@ -14080,7 +14148,7 @@ impl NodeFactory {
         &self,
         node: P<Node>,
         type_parameters: Option<P<NodeList>>,
-        parameters: Option<P<NodeList>>,
+        parameters: P<NodeList>,
         type_node: Option<P<Node>>,
     ) -> P<Node> {
         let data = node.as_jsdoc_signature();
@@ -14683,8 +14751,8 @@ impl QualifiedName {
 
 impl QualifiedName {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let left_ = required_child(v.visit_node_hooked(Some(self.left())), self.left());
-        let right_ = required_child(v.visit_node_hooked(Some(self.right())), self.right());
+        let left_ = required_child(v.visit_node_hooked(Some(self.left())));
+        let right_ = required_child(v.visit_node_hooked(Some(self.right())));
         v.factory.update_qualified_name(node, left_, right_)
     }
 }
@@ -14703,8 +14771,7 @@ impl ComputedPropertyName {
 
 impl ComputedPropertyName {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
         v.factory.update_computed_property_name(node, expression_)
     }
 }
@@ -14723,8 +14790,7 @@ impl Decorator {
 
 impl Decorator {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
         v.factory.update_decorator(node, expression_)
     }
 }
@@ -14753,12 +14819,9 @@ impl IfStatement {
 
 impl IfStatement {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
-        let then_statement_ = required_child(
-            v.visit_embedded_statement_hooked(Some(self.then_statement())),
-            self.then_statement(),
-        );
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
+        let then_statement_ =
+            required_child(v.visit_embedded_statement_hooked(Some(self.then_statement())));
         let else_statement_ = v.visit_embedded_statement_hooked(self.else_statement());
         v.factory.update_if_statement(node, expression_, then_statement_, else_statement_)
     }
@@ -14782,10 +14845,8 @@ impl DoStatement {
 
 impl DoStatement {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let statement_ =
-            required_child(v.visit_iteration_body_hooked(Some(self.statement())), self.statement());
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
+        let statement_ = required_child(v.visit_iteration_body_hooked(Some(self.statement())));
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
         v.factory.update_do_statement(node, statement_, expression_)
     }
 }
@@ -14804,10 +14865,8 @@ impl WhileStatement {
 
 impl WhileStatement {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
-        let statement_ =
-            required_child(v.visit_iteration_body_hooked(Some(self.statement())), self.statement());
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
+        let statement_ = required_child(v.visit_iteration_body_hooked(Some(self.statement())));
         v.factory.update_while_statement(node, expression_, statement_)
     }
 }
@@ -14832,8 +14891,7 @@ impl ForStatement {
         let initializer_ = v.visit_node_hooked(self.initializer());
         let condition_ = v.visit_node_hooked(self.condition());
         let incrementor_ = v.visit_node_hooked(self.incrementor());
-        let statement_ =
-            required_child(v.visit_iteration_body_hooked(Some(self.statement())), self.statement());
+        let statement_ = required_child(v.visit_iteration_body_hooked(Some(self.statement())));
         v.factory.update_for_statement(node, initializer_, condition_, incrementor_, statement_)
     }
 }
@@ -14865,12 +14923,9 @@ impl ForInOrOfStatement {
 impl ForInOrOfStatement {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let await_modifier_ = v.visit_node_hooked(self.await_modifier());
-        let initializer_ =
-            required_child(v.visit_node_hooked(Some(self.initializer())), self.initializer());
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
-        let statement_ =
-            required_child(v.visit_iteration_body_hooked(Some(self.statement())), self.statement());
+        let initializer_ = required_child(v.visit_node_hooked(Some(self.initializer())));
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
+        let statement_ = required_child(v.visit_iteration_body_hooked(Some(self.statement())));
         v.factory.update_for_in_or_of_statement(
             node,
             await_modifier_,
@@ -14962,12 +15017,8 @@ impl WithStatement {
 
 impl WithStatement {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
-        let statement_ = required_child(
-            v.visit_embedded_statement_hooked(Some(self.statement())),
-            self.statement(),
-        );
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
+        let statement_ = required_child(v.visit_embedded_statement_hooked(Some(self.statement())));
         v.factory.update_with_statement(node, expression_, statement_)
     }
 }
@@ -14986,10 +15037,8 @@ impl SwitchStatement {
 
 impl SwitchStatement {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
-        let case_block_ =
-            required_child(v.visit_node_hooked(Some(self.case_block())), self.case_block());
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
+        let case_block_ = required_child(v.visit_node_hooked(Some(self.case_block())));
         v.factory.update_switch_statement(node, expression_, case_block_)
     }
 }
@@ -15008,7 +15057,7 @@ impl CaseBlock {
 
 impl CaseBlock {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let clauses_ = required_child(v.visit_nodes_hooked(Some(self.clauses())), self.clauses());
+        let clauses_ = required_child(v.visit_nodes_hooked(Some(self.clauses())));
         v.factory.update_case_block(node, clauses_)
     }
 }
@@ -15019,28 +15068,42 @@ impl CaseBlock {
     }
 }
 
-impl CaseOrDefaultClause {
+impl CaseClause {
     fn for_each_child<V: FnMut(P<Node>) -> bool + ?Sized>(&self, v: &mut V) -> bool {
-        visit(v, self.expression()) || visit_node_list(v, Some(self.statements()))
+        v(self.expression()) || visit_node_list(v, Some(self.statements()))
     }
 }
 
-impl CaseOrDefaultClause {
+impl CaseClause {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let expression_ = v.visit_node_hooked(self.expression());
-        let statements_ =
-            required_child(v.visit_nodes_hooked(Some(self.statements())), self.statements());
-        v.factory.update_case_or_default_clause(node, expression_, statements_)
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
+        let statements_ = required_child(v.visit_nodes_hooked(Some(self.statements())));
+        v.factory.update_case_clause(node, expression_, statements_)
     }
 }
 
-impl CaseOrDefaultClause {
+impl CaseClause {
     fn clone_node(&self, node: P<Node>, f: &NodeFactory) -> P<Node> {
-        clone_node(
-            f.new_case_or_default_clause(node.kind(), self.expression(), self.statements()),
-            node,
-            &f.hooks,
-        )
+        clone_node(f.new_case_clause(self.expression(), self.statements()), node, &f.hooks)
+    }
+}
+
+impl DefaultClause {
+    fn for_each_child<V: FnMut(P<Node>) -> bool + ?Sized>(&self, v: &mut V) -> bool {
+        visit_node_list(v, Some(self.statements()))
+    }
+}
+
+impl DefaultClause {
+    fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
+        let statements_ = required_child(v.visit_nodes_hooked(Some(self.statements())));
+        v.factory.update_default_clause(node, statements_)
+    }
+}
+
+impl DefaultClause {
+    fn clone_node(&self, node: P<Node>, f: &NodeFactory) -> P<Node> {
+        clone_node(f.new_default_clause(self.statements()), node, &f.hooks)
     }
 }
 
@@ -15052,8 +15115,7 @@ impl ThrowStatement {
 
 impl ThrowStatement {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
         v.factory.update_throw_statement(node, expression_)
     }
 }
@@ -15072,8 +15134,7 @@ impl TryStatement {
 
 impl TryStatement {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let try_block_ =
-            required_child(v.visit_node_hooked(Some(self.try_block())), self.try_block());
+        let try_block_ = required_child(v.visit_node_hooked(Some(self.try_block())));
         let catch_clause_ = v.visit_node_hooked(self.catch_clause());
         let finally_block_ = v.visit_node_hooked(self.finally_block());
         v.factory.update_try_statement(node, try_block_, catch_clause_, finally_block_)
@@ -15099,7 +15160,7 @@ impl CatchClause {
 impl CatchClause {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let variable_declaration_ = v.visit_node_hooked(self.variable_declaration());
-        let block_ = required_child(v.visit_node_hooked(Some(self.block())), self.block());
+        let block_ = required_child(v.visit_node_hooked(Some(self.block())));
         v.factory.update_catch_clause(node, variable_declaration_, block_)
     }
 }
@@ -15128,11 +15189,8 @@ impl LabeledStatement {
 
 impl LabeledStatement {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let label_ = required_child(v.visit_node_hooked(Some(self.label())), self.label());
-        let statement_ = required_child(
-            v.visit_embedded_statement_hooked(Some(self.statement())),
-            self.statement(),
-        );
+        let label_ = required_child(v.visit_node_hooked(Some(self.label())));
+        let statement_ = required_child(v.visit_embedded_statement_hooked(Some(self.statement())));
         v.factory.update_labeled_statement(node, label_, statement_)
     }
 }
@@ -15151,8 +15209,7 @@ impl ExpressionStatement {
 
 impl ExpressionStatement {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
         v.factory.update_expression_statement(node, expression_)
     }
 }
@@ -15171,8 +15228,7 @@ impl Block {
 
 impl Block {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let statements_ =
-            required_child(v.visit_nodes_hooked(Some(self.statements())), self.statements());
+        let statements_ = required_child(v.visit_nodes_hooked(Some(self.statements())));
         v.factory.update_block(node, statements_, self.multi_line())
     }
 }
@@ -15192,10 +15248,7 @@ impl VariableStatement {
 impl VariableStatement {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let modifiers_ = v.visit_modifiers_hooked(self.modifiers());
-        let declaration_list_ = required_child(
-            v.visit_node_hooked(Some(self.declaration_list())),
-            self.declaration_list(),
-        );
+        let declaration_list_ = required_child(v.visit_node_hooked(Some(self.declaration_list())));
         v.factory.update_variable_statement(node, modifiers_, declaration_list_)
     }
 }
@@ -15221,7 +15274,7 @@ impl VariableDeclaration {
 
 impl VariableDeclaration {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let name_ = required_child(v.visit_node_hooked(Some(self.name())), self.name());
+        let name_ = required_child(v.visit_node_hooked(Some(self.name())));
         let exclamation_token_ = v.visit_node_hooked(self.exclamation_token());
         let type_node_ = v.visit_node_hooked(self.type_());
         let initializer_ = v.visit_node_hooked(self.initializer());
@@ -15258,8 +15311,7 @@ impl VariableDeclarationList {
 
 impl VariableDeclarationList {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let declarations_ =
-            required_child(v.visit_nodes_hooked(Some(self.declarations())), self.declarations());
+        let declarations_ = required_child(v.visit_nodes_hooked(Some(self.declarations())));
         v.factory.update_variable_declaration_list(node, declarations_, node.flags.get())
     }
 }
@@ -15282,8 +15334,7 @@ impl BindingPattern {
 
 impl BindingPattern {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let elements_ =
-            required_child(v.visit_nodes_hooked(Some(self.elements())), self.elements());
+        let elements_ = required_child(v.visit_nodes_hooked(Some(self.elements())));
         v.factory.update_binding_pattern(node, elements_)
     }
 }
@@ -15309,7 +15360,7 @@ impl ParameterDeclaration {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let modifiers_ = v.visit_modifiers_hooked(self.modifiers());
         let dot_dot_dot_token_ = v.visit_node_hooked(self.dot_dot_dot_token());
-        let name_ = required_child(v.visit_node_hooked(Some(self.name())), self.name());
+        let name_ = required_child(v.visit_node_hooked(Some(self.name())));
         let question_token_ = v.visit_node_hooked(self.question_token());
         let type_node_ = v.visit_node_hooked(self.type_());
         let initializer_ = v.visit_node_hooked(self.initializer());
@@ -15420,7 +15471,8 @@ impl FunctionDeclaration {
         let asterisk_token_ = v.visit_node_hooked(self.asterisk_token());
         let name_ = v.visit_node_hooked(self.name());
         let type_parameters_ = v.visit_nodes_hooked(self.type_parameters());
-        let parameters_ = v.visit_parameters_hooked(self.parameters());
+        let parameters_ =
+            required_nilable_child(self.parameters(), v.visit_parameters_hooked(self.parameters()));
         let type_node_ = v.visit_node_hooked(self.type_());
         let full_signature_ = v.visit_node_hooked(self.full_signature());
         let body_ = v.visit_function_body_hooked(self.body());
@@ -15473,7 +15525,7 @@ impl ClassDeclaration {
         let name_ = v.visit_node_hooked(self.name());
         let type_parameters_ = v.visit_nodes_hooked(self.type_parameters());
         let heritage_clauses_ = v.visit_nodes_hooked(self.heritage_clauses());
-        let members_ = required_child(v.visit_nodes_hooked(Some(self.members())), self.members());
+        let members_ = required_child(v.visit_nodes_hooked(Some(self.members())));
         v.factory.update_class_declaration(
             node,
             modifiers_,
@@ -15517,7 +15569,7 @@ impl ClassExpression {
         let name_ = v.visit_node_hooked(self.name());
         let type_parameters_ = v.visit_nodes_hooked(self.type_parameters());
         let heritage_clauses_ = v.visit_nodes_hooked(self.heritage_clauses());
-        let members_ = required_child(v.visit_nodes_hooked(Some(self.members())), self.members());
+        let members_ = required_child(v.visit_nodes_hooked(Some(self.members())));
         v.factory.update_class_expression(
             node,
             modifiers_,
@@ -15553,7 +15605,7 @@ impl HeritageClause {
 
 impl HeritageClause {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let types_ = required_child(v.visit_nodes_hooked(Some(self.types())), self.types());
+        let types_ = required_child(v.visit_nodes_hooked(Some(self.types())));
         v.factory.update_heritage_clause(node, self.token(), types_)
     }
 }
@@ -15577,10 +15629,10 @@ impl InterfaceDeclaration {
 impl InterfaceDeclaration {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let modifiers_ = v.visit_modifiers_hooked(self.modifiers());
-        let name_ = required_child(v.visit_node_hooked(Some(self.name())), self.name());
+        let name_ = required_child(v.visit_node_hooked(Some(self.name())));
         let type_parameters_ = v.visit_nodes_hooked(self.type_parameters());
         let heritage_clauses_ = v.visit_nodes_hooked(self.heritage_clauses());
-        let members_ = required_child(v.visit_nodes_hooked(Some(self.members())), self.members());
+        let members_ = required_child(v.visit_nodes_hooked(Some(self.members())));
         v.factory.update_interface_declaration(
             node,
             modifiers_,
@@ -15620,9 +15672,9 @@ impl TypeAliasDeclaration {
 impl TypeAliasDeclaration {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let modifiers_ = v.visit_modifiers_hooked(self.modifiers());
-        let name_ = required_child(v.visit_node_hooked(Some(self.name())), self.name());
+        let name_ = required_child(v.visit_node_hooked(Some(self.name())));
         let type_parameters_ = v.visit_nodes_hooked(self.type_parameters());
-        let type_node_ = v.visit_node_hooked(self.type_());
+        let type_node_ = required_nilable_child(self.type_(), v.visit_node_hooked(self.type_()));
         v.factory.update_type_alias_declaration(
             node,
             modifiers_,
@@ -15662,7 +15714,7 @@ impl EnumMember {
 
 impl EnumMember {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let name_ = required_child(v.visit_node_hooked(Some(self.name())), self.name());
+        let name_ = required_child(v.visit_node_hooked(Some(self.name())));
         let initializer_ = v.visit_node_hooked(self.initializer());
         v.factory.update_enum_member(node, name_, initializer_)
     }
@@ -15685,8 +15737,8 @@ impl EnumDeclaration {
 impl EnumDeclaration {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let modifiers_ = v.visit_modifiers_hooked(self.modifiers());
-        let name_ = required_child(v.visit_node_hooked(Some(self.name())), self.name());
-        let members_ = required_child(v.visit_nodes_hooked(Some(self.members())), self.members());
+        let name_ = required_child(v.visit_node_hooked(Some(self.name())));
+        let members_ = required_child(v.visit_nodes_hooked(Some(self.members())));
         v.factory.update_enum_declaration(node, modifiers_, name_, members_)
     }
 }
@@ -15709,8 +15761,7 @@ impl ModuleBlock {
 
 impl ModuleBlock {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let statements_ =
-            required_child(v.visit_nodes_hooked(Some(self.statements())), self.statements());
+        let statements_ = required_child(v.visit_nodes_hooked(Some(self.statements())));
         v.factory.update_module_block(node, statements_)
     }
 }
@@ -15754,10 +15805,7 @@ impl ImportDeclaration {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let modifiers_ = v.visit_modifiers_hooked(self.modifiers());
         let import_clause_ = v.visit_node_hooked(self.import_clause());
-        let module_specifier_ = required_child(
-            v.visit_node_hooked(Some(self.module_specifier())),
-            self.module_specifier(),
-        );
+        let module_specifier_ = required_child(v.visit_node_hooked(Some(self.module_specifier())));
         let attributes_ = v.visit_node_hooked(self.attributes());
         v.factory.update_import_declaration(
             node,
@@ -15798,8 +15846,7 @@ impl ExternalModuleReference {
 
 impl ExternalModuleReference {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
         v.factory.update_external_module_reference(node, expression_)
     }
 }
@@ -15818,7 +15865,7 @@ impl NamespaceImport {
 
 impl NamespaceImport {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let name_ = required_child(v.visit_node_hooked(Some(self.name())), self.name());
+        let name_ = required_child(v.visit_node_hooked(Some(self.name())));
         v.factory.update_namespace_import(node, name_)
     }
 }
@@ -15837,8 +15884,7 @@ impl NamedImports {
 
 impl NamedImports {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let elements_ =
-            required_child(v.visit_nodes_hooked(Some(self.elements())), self.elements());
+        let elements_ = required_child(v.visit_nodes_hooked(Some(self.elements())));
         v.factory.update_named_imports(node, elements_)
     }
 }
@@ -15859,8 +15905,7 @@ impl ExportAssignment {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let modifiers_ = v.visit_modifiers_hooked(self.modifiers());
         let type_node_ = v.visit_node_hooked(self.type_());
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
         v.factory.update_export_assignment(
             node,
             modifiers_,
@@ -15895,7 +15940,7 @@ impl NamespaceExportDeclaration {
 impl NamespaceExportDeclaration {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let modifiers_ = v.visit_modifiers_hooked(self.modifiers());
-        let name_ = required_child(v.visit_node_hooked(Some(self.name())), self.name());
+        let name_ = required_child(v.visit_node_hooked(Some(self.name())));
         v.factory.update_namespace_export_declaration(node, modifiers_, name_)
     }
 }
@@ -15918,7 +15963,7 @@ impl NamespaceExport {
 
 impl NamespaceExport {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let name_ = required_child(v.visit_node_hooked(Some(self.name())), self.name());
+        let name_ = required_child(v.visit_node_hooked(Some(self.name())));
         v.factory.update_namespace_export(node, name_)
     }
 }
@@ -15937,8 +15982,7 @@ impl NamedExports {
 
 impl NamedExports {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let elements_ =
-            required_child(v.visit_nodes_hooked(Some(self.elements())), self.elements());
+        let elements_ = required_child(v.visit_nodes_hooked(Some(self.elements())));
         v.factory.update_named_exports(node, elements_)
     }
 }
@@ -15958,7 +16002,7 @@ impl ExportSpecifier {
 impl ExportSpecifier {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let property_name_ = v.visit_node_hooked(self.property_name());
-        let name_ = required_child(v.visit_node_hooked(Some(self.name())), self.name());
+        let name_ = required_child(v.visit_node_hooked(Some(self.name())));
         v.factory.update_export_specifier(node, self.is_type_only(), property_name_, name_)
     }
 }
@@ -15984,7 +16028,8 @@ impl CallSignatureDeclaration {
 impl CallSignatureDeclaration {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let type_parameters_ = v.visit_nodes_hooked(self.type_parameters());
-        let parameters_ = v.visit_nodes_hooked(self.parameters());
+        let parameters_ =
+            required_nilable_child(self.parameters(), v.visit_nodes_hooked(self.parameters()));
         let type_node_ = v.visit_node_hooked(self.type_());
         v.factory.update_call_signature_declaration(node, type_parameters_, parameters_, type_node_)
     }
@@ -16015,7 +16060,8 @@ impl ConstructSignatureDeclaration {
 impl ConstructSignatureDeclaration {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let type_parameters_ = v.visit_nodes_hooked(self.type_parameters());
-        let parameters_ = v.visit_nodes_hooked(self.parameters());
+        let parameters_ =
+            required_nilable_child(self.parameters(), v.visit_nodes_hooked(self.parameters()));
         let type_node_ = v.visit_node_hooked(self.type_());
         v.factory.update_construct_signature_declaration(
             node,
@@ -16055,7 +16101,8 @@ impl ConstructorDeclaration {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let modifiers_ = v.visit_modifiers_hooked(self.modifiers());
         let type_parameters_ = v.visit_nodes_hooked(self.type_parameters());
-        let parameters_ = v.visit_parameters_hooked(self.parameters());
+        let parameters_ =
+            required_nilable_child(self.parameters(), v.visit_parameters_hooked(self.parameters()));
         let type_node_ = v.visit_node_hooked(self.type_());
         let full_signature_ = v.visit_node_hooked(self.full_signature());
         let body_ = v.visit_function_body_hooked(self.body());
@@ -16103,9 +16150,10 @@ impl GetAccessorDeclaration {
 impl GetAccessorDeclaration {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let modifiers_ = v.visit_modifiers_hooked(self.modifiers());
-        let name_ = required_child(v.visit_node_hooked(Some(self.name())), self.name());
+        let name_ = required_child(v.visit_node_hooked(Some(self.name())));
         let type_parameters_ = v.visit_nodes_hooked(self.type_parameters());
-        let parameters_ = v.visit_parameters_hooked(self.parameters());
+        let parameters_ =
+            required_nilable_child(self.parameters(), v.visit_parameters_hooked(self.parameters()));
         let type_node_ = v.visit_node_hooked(self.type_());
         let full_signature_ = v.visit_node_hooked(self.full_signature());
         let body_ = v.visit_function_body_hooked(self.body());
@@ -16155,9 +16203,10 @@ impl SetAccessorDeclaration {
 impl SetAccessorDeclaration {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let modifiers_ = v.visit_modifiers_hooked(self.modifiers());
-        let name_ = required_child(v.visit_node_hooked(Some(self.name())), self.name());
+        let name_ = required_child(v.visit_node_hooked(Some(self.name())));
         let type_parameters_ = v.visit_nodes_hooked(self.type_parameters());
-        let parameters_ = v.visit_parameters_hooked(self.parameters());
+        let parameters_ =
+            required_nilable_child(self.parameters(), v.visit_parameters_hooked(self.parameters()));
         let type_node_ = v.visit_node_hooked(self.type_());
         let full_signature_ = v.visit_node_hooked(self.full_signature());
         let body_ = v.visit_function_body_hooked(self.body());
@@ -16203,7 +16252,8 @@ impl IndexSignatureDeclaration {
 impl IndexSignatureDeclaration {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let modifiers_ = v.visit_modifiers_hooked(self.modifiers());
-        let parameters_ = v.visit_nodes_hooked(self.parameters());
+        let parameters_ =
+            required_nilable_child(self.parameters(), v.visit_nodes_hooked(self.parameters()));
         let type_node_ = v.visit_node_hooked(self.type_());
         v.factory.update_index_signature_declaration(node, modifiers_, parameters_, type_node_)
     }
@@ -16233,10 +16283,11 @@ impl MethodSignatureDeclaration {
 impl MethodSignatureDeclaration {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let modifiers_ = v.visit_modifiers_hooked(self.modifiers());
-        let name_ = required_child(v.visit_node_hooked(Some(self.name())), self.name());
+        let name_ = required_child(v.visit_node_hooked(Some(self.name())));
         let postfix_token_ = v.visit_node_hooked(self.postfix_token());
         let type_parameters_ = v.visit_nodes_hooked(self.type_parameters());
-        let parameters_ = v.visit_nodes_hooked(self.parameters());
+        let parameters_ =
+            required_nilable_child(self.parameters(), v.visit_nodes_hooked(self.parameters()));
         let type_node_ = v.visit_node_hooked(self.type_());
         v.factory.update_method_signature_declaration(
             node,
@@ -16285,10 +16336,11 @@ impl MethodDeclaration {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let modifiers_ = v.visit_modifiers_hooked(self.modifiers());
         let asterisk_token_ = v.visit_node_hooked(self.asterisk_token());
-        let name_ = required_child(v.visit_node_hooked(Some(self.name())), self.name());
+        let name_ = required_child(v.visit_node_hooked(Some(self.name())));
         let postfix_token_ = v.visit_node_hooked(self.postfix_token());
         let type_parameters_ = v.visit_nodes_hooked(self.type_parameters());
-        let parameters_ = v.visit_parameters_hooked(self.parameters());
+        let parameters_ =
+            required_nilable_child(self.parameters(), v.visit_parameters_hooked(self.parameters()));
         let type_node_ = v.visit_node_hooked(self.type_());
         let full_signature_ = v.visit_node_hooked(self.full_signature());
         let body_ = v.visit_function_body_hooked(self.body());
@@ -16340,7 +16392,7 @@ impl PropertySignatureDeclaration {
 impl PropertySignatureDeclaration {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let modifiers_ = v.visit_modifiers_hooked(self.modifiers());
-        let name_ = required_child(v.visit_node_hooked(Some(self.name())), self.name());
+        let name_ = required_child(v.visit_node_hooked(Some(self.name())));
         let postfix_token_ = v.visit_node_hooked(self.postfix_token());
         let type_node_ = v.visit_node_hooked(self.type_());
         let initializer_ = v.visit_node_hooked(self.initializer());
@@ -16384,7 +16436,7 @@ impl PropertyDeclaration {
 impl PropertyDeclaration {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let modifiers_ = v.visit_modifiers_hooked(self.modifiers());
-        let name_ = required_child(v.visit_node_hooked(Some(self.name())), self.name());
+        let name_ = required_child(v.visit_node_hooked(Some(self.name())));
         let postfix_token_ = v.visit_node_hooked(self.postfix_token());
         let type_node_ = v.visit_node_hooked(self.type_());
         let initializer_ = v.visit_node_hooked(self.initializer());
@@ -16434,7 +16486,7 @@ impl ClassStaticBlockDeclaration {
 impl ClassStaticBlockDeclaration {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let modifiers_ = v.visit_modifiers_hooked(self.modifiers());
-        let body_ = required_child(v.visit_node_hooked(Some(self.body())), self.body());
+        let body_ = required_child(v.visit_node_hooked(Some(self.body())));
         v.factory.update_class_static_block_declaration(node, modifiers_, body_)
     }
 }
@@ -16520,11 +16572,10 @@ impl BinaryExpression {
 impl BinaryExpression {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let modifiers_ = v.visit_modifiers_hooked(self.modifiers());
-        let left_ = required_child(v.visit_node_hooked(Some(self.left())), self.left());
+        let left_ = required_child(v.visit_node_hooked(Some(self.left())));
         let type_node_ = v.visit_node_hooked(self.type_());
-        let operator_token_ =
-            required_child(v.visit_node_hooked(Some(self.operator_token())), self.operator_token());
-        let right_ = required_child(v.visit_node_hooked(Some(self.right())), self.right());
+        let operator_token_ = required_child(v.visit_node_hooked(Some(self.operator_token())));
+        let right_ = required_child(v.visit_node_hooked(Some(self.right())));
         v.factory.update_binary_expression(
             node,
             modifiers_,
@@ -16560,7 +16611,7 @@ impl PrefixUnaryExpression {
 
 impl PrefixUnaryExpression {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let operand_ = required_child(v.visit_node_hooked(Some(self.operand())), self.operand());
+        let operand_ = required_child(v.visit_node_hooked(Some(self.operand())));
         v.factory.update_prefix_unary_expression(node, self.operator(), operand_)
     }
 }
@@ -16579,7 +16630,7 @@ impl PostfixUnaryExpression {
 
 impl PostfixUnaryExpression {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let operand_ = required_child(v.visit_node_hooked(Some(self.operand())), self.operand());
+        let operand_ = required_child(v.visit_node_hooked(Some(self.operand())));
         v.factory.update_postfix_unary_expression(node, operand_, self.operator())
     }
 }
@@ -16626,11 +16677,15 @@ impl ArrowFunction {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let modifiers_ = v.visit_modifiers_hooked(self.modifiers());
         let type_parameters_ = v.visit_nodes_hooked(self.type_parameters());
-        let parameters_ = v.visit_parameters_hooked(self.parameters());
+        let parameters_ =
+            required_nilable_child(self.parameters(), v.visit_parameters_hooked(self.parameters()));
         let type_node_ = v.visit_node_hooked(self.type_());
         let full_signature_ = v.visit_node_hooked(self.full_signature());
-        let equals_greater_than_token_ = v.visit_node_hooked(self.equals_greater_than_token());
-        let body_ = v.visit_function_body_hooked(self.body());
+        let equals_greater_than_token_ = required_nilable_child(
+            self.equals_greater_than_token(),
+            v.visit_node_hooked(self.equals_greater_than_token()),
+        );
+        let body_ = required_nilable_child(self.body(), v.visit_function_body_hooked(self.body()));
         v.factory.update_arrow_function(
             node,
             modifiers_,
@@ -16681,10 +16736,11 @@ impl FunctionExpression {
         let asterisk_token_ = v.visit_node_hooked(self.asterisk_token());
         let name_ = v.visit_node_hooked(self.name());
         let type_parameters_ = v.visit_nodes_hooked(self.type_parameters());
-        let parameters_ = v.visit_parameters_hooked(self.parameters());
+        let parameters_ =
+            required_nilable_child(self.parameters(), v.visit_parameters_hooked(self.parameters()));
         let type_node_ = v.visit_node_hooked(self.type_());
         let full_signature_ = v.visit_node_hooked(self.full_signature());
-        let body_ = v.visit_function_body_hooked(self.body());
+        let body_ = required_nilable_child(self.body(), v.visit_function_body_hooked(self.body()));
         v.factory.update_function_expression(
             node,
             modifiers_,
@@ -16726,9 +16782,8 @@ impl AsExpression {
 
 impl AsExpression {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
-        let type_node_ = required_child(v.visit_node_hooked(Some(self.type_())), self.type_());
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
+        let type_node_ = required_child(v.visit_node_hooked(Some(self.type_())));
         v.factory.update_as_expression(node, expression_, type_node_)
     }
 }
@@ -16747,9 +16802,8 @@ impl SatisfiesExpression {
 
 impl SatisfiesExpression {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
-        let type_node_ = required_child(v.visit_node_hooked(Some(self.type_())), self.type_());
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
+        let type_node_ = required_child(v.visit_node_hooked(Some(self.type_())));
         v.factory.update_satisfies_expression(node, expression_, type_node_)
     }
 }
@@ -16772,16 +16826,11 @@ impl ConditionalExpression {
 
 impl ConditionalExpression {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let condition_ =
-            required_child(v.visit_node_hooked(Some(self.condition())), self.condition());
-        let question_token_ =
-            required_child(v.visit_node_hooked(Some(self.question_token())), self.question_token());
-        let when_true_ =
-            required_child(v.visit_node_hooked(Some(self.when_true())), self.when_true());
-        let colon_token_ =
-            required_child(v.visit_node_hooked(Some(self.colon_token())), self.colon_token());
-        let when_false_ =
-            required_child(v.visit_node_hooked(Some(self.when_false())), self.when_false());
+        let condition_ = required_child(v.visit_node_hooked(Some(self.condition())));
+        let question_token_ = required_child(v.visit_node_hooked(Some(self.question_token())));
+        let when_true_ = required_child(v.visit_node_hooked(Some(self.when_true())));
+        let colon_token_ = required_child(v.visit_node_hooked(Some(self.colon_token())));
+        let when_false_ = required_child(v.visit_node_hooked(Some(self.when_false())));
         v.factory.update_conditional_expression(
             node,
             condition_,
@@ -16817,10 +16866,9 @@ impl PropertyAccessExpression {
 
 impl PropertyAccessExpression {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
         let question_dot_token_ = v.visit_node_hooked(self.question_dot_token());
-        let name_ = required_child(v.visit_node_hooked(Some(self.name())), self.name());
+        let name_ = required_child(v.visit_node_hooked(Some(self.name())));
         v.factory.update_property_access_expression(
             node,
             expression_,
@@ -16854,13 +16902,10 @@ impl ElementAccessExpression {
 
 impl ElementAccessExpression {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
         let question_dot_token_ = v.visit_node_hooked(self.question_dot_token());
-        let argument_expression_ = required_child(
-            v.visit_node_hooked(Some(self.argument_expression())),
-            self.argument_expression(),
-        );
+        let argument_expression_ =
+            required_child(v.visit_node_hooked(Some(self.argument_expression())));
         v.factory.update_element_access_expression(
             node,
             expression_,
@@ -16898,12 +16943,10 @@ impl CallExpression {
 
 impl CallExpression {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
         let question_dot_token_ = v.visit_node_hooked(self.question_dot_token());
         let type_arguments_ = v.visit_nodes_hooked(self.type_arguments());
-        let arguments_ =
-            required_child(v.visit_nodes_hooked(Some(self.arguments())), self.arguments());
+        let arguments_ = required_child(v.visit_nodes_hooked(Some(self.arguments())));
         let ets_body_ = v.visit_node_hooked(self.ets_body());
         v.factory.update_call_expression(
             node,
@@ -16944,8 +16987,7 @@ impl NewExpression {
 
 impl NewExpression {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
         let type_arguments_ = v.visit_nodes_hooked(self.type_arguments());
         let arguments_ = v.visit_nodes_hooked(self.arguments());
         v.factory.update_new_expression(node, expression_, type_arguments_, arguments_)
@@ -16970,7 +17012,7 @@ impl MetaProperty {
 
 impl MetaProperty {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let name_ = required_child(v.visit_node_hooked(Some(self.name())), self.name());
+        let name_ = required_child(v.visit_node_hooked(Some(self.name())));
         v.factory.update_meta_property(node, self.keyword_token(), name_)
     }
 }
@@ -16989,8 +17031,7 @@ impl NonNullExpression {
 
 impl NonNullExpression {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
         v.factory.update_non_null_expression(node, expression_, node.flags.get())
     }
 }
@@ -17009,8 +17050,7 @@ impl SpreadElement {
 
 impl SpreadElement {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
         v.factory.update_spread_element(node, expression_)
     }
 }
@@ -17029,11 +17069,8 @@ impl TemplateExpression {
 
 impl TemplateExpression {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let head_ = required_child(v.visit_node_hooked(Some(self.head())), self.head());
-        let template_spans_ = required_child(
-            v.visit_nodes_hooked(Some(self.template_spans())),
-            self.template_spans(),
-        );
+        let head_ = required_child(v.visit_node_hooked(Some(self.head())));
+        let template_spans_ = required_child(v.visit_nodes_hooked(Some(self.template_spans())));
         v.factory.update_template_expression(node, head_, template_spans_)
     }
 }
@@ -17052,9 +17089,8 @@ impl TemplateSpan {
 
 impl TemplateSpan {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
-        let literal_ = required_child(v.visit_node_hooked(Some(self.literal())), self.literal());
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
+        let literal_ = required_child(v.visit_node_hooked(Some(self.literal())));
         v.factory.update_template_span(node, expression_, literal_)
     }
 }
@@ -17076,10 +17112,10 @@ impl TaggedTemplateExpression {
 
 impl TaggedTemplateExpression {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let tag_ = required_child(v.visit_node_hooked(Some(self.tag())), self.tag());
+        let tag_ = required_child(v.visit_node_hooked(Some(self.tag())));
         let question_dot_token_ = v.visit_node_hooked(self.question_dot_token());
         let type_arguments_ = v.visit_nodes_hooked(self.type_arguments());
-        let template_ = required_child(v.visit_node_hooked(Some(self.template())), self.template());
+        let template_ = required_child(v.visit_node_hooked(Some(self.template())));
         v.factory.update_tagged_template_expression(
             node,
             tag_,
@@ -17115,8 +17151,7 @@ impl ParenthesizedExpression {
 
 impl ParenthesizedExpression {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
         v.factory.update_parenthesized_expression(node, expression_)
     }
 }
@@ -17135,8 +17170,7 @@ impl ArrayLiteralExpression {
 
 impl ArrayLiteralExpression {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let elements_ =
-            required_child(v.visit_nodes_hooked(Some(self.elements())), self.elements());
+        let elements_ = required_child(v.visit_nodes_hooked(Some(self.elements())));
         v.factory.update_array_literal_expression(node, elements_, self.multi_line())
     }
 }
@@ -17159,8 +17193,7 @@ impl ObjectLiteralExpression {
 
 impl ObjectLiteralExpression {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let properties_ =
-            required_child(v.visit_nodes_hooked(Some(self.properties())), self.properties());
+        let properties_ = required_child(v.visit_nodes_hooked(Some(self.properties())));
         v.factory.update_object_literal_expression(node, properties_, self.multi_line())
     }
 }
@@ -17183,8 +17216,7 @@ impl SpreadAssignment {
 
 impl SpreadAssignment {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
         v.factory.update_spread_assignment(node, expression_)
     }
 }
@@ -17208,11 +17240,10 @@ impl PropertyAssignment {
 impl PropertyAssignment {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let modifiers_ = v.visit_modifiers_hooked(self.modifiers());
-        let name_ = required_child(v.visit_node_hooked(Some(self.name())), self.name());
+        let name_ = required_child(v.visit_node_hooked(Some(self.name())));
         let postfix_token_ = v.visit_node_hooked(self.postfix_token());
         let type_node_ = v.visit_node_hooked(self.type_());
-        let initializer_ =
-            required_child(v.visit_node_hooked(Some(self.initializer())), self.initializer());
+        let initializer_ = required_child(v.visit_node_hooked(Some(self.initializer())));
         v.factory.update_property_assignment(
             node,
             modifiers_,
@@ -17254,7 +17285,7 @@ impl ShorthandPropertyAssignment {
 impl ShorthandPropertyAssignment {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let modifiers_ = v.visit_modifiers_hooked(self.modifiers());
-        let name_ = required_child(v.visit_node_hooked(Some(self.name())), self.name());
+        let name_ = required_child(v.visit_node_hooked(Some(self.name())));
         let postfix_token_ = v.visit_node_hooked(self.postfix_token());
         let type_node_ = v.visit_node_hooked(self.type_());
         let equals_token_ = v.visit_node_hooked(self.equals_token());
@@ -17297,8 +17328,7 @@ impl DeleteExpression {
 
 impl DeleteExpression {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
         v.factory.update_delete_expression(node, expression_)
     }
 }
@@ -17317,8 +17347,7 @@ impl TypeOfExpression {
 
 impl TypeOfExpression {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
         v.factory.update_type_of_expression(node, expression_)
     }
 }
@@ -17337,8 +17366,7 @@ impl VoidExpression {
 
 impl VoidExpression {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
         v.factory.update_void_expression(node, expression_)
     }
 }
@@ -17357,8 +17385,7 @@ impl AwaitExpression {
 
 impl AwaitExpression {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
         v.factory.update_await_expression(node, expression_)
     }
 }
@@ -17377,9 +17404,8 @@ impl TypeAssertion {
 
 impl TypeAssertion {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let type_node_ = required_child(v.visit_node_hooked(Some(self.type_())), self.type_());
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
+        let type_node_ = required_child(v.visit_node_hooked(Some(self.type_())));
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
         v.factory.update_type_assertion(node, type_node_, expression_)
     }
 }
@@ -17408,7 +17434,7 @@ impl UnionTypeNode {
 
 impl UnionTypeNode {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let types_ = required_child(v.visit_nodes_hooked(Some(self.types())), self.types());
+        let types_ = required_child(v.visit_nodes_hooked(Some(self.types())));
         v.factory.update_union_type_node(node, types_)
     }
 }
@@ -17427,7 +17453,7 @@ impl IntersectionTypeNode {
 
 impl IntersectionTypeNode {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let types_ = required_child(v.visit_nodes_hooked(Some(self.types())), self.types());
+        let types_ = required_child(v.visit_nodes_hooked(Some(self.types())));
         v.factory.update_intersection_type_node(node, types_)
     }
 }
@@ -17449,14 +17475,10 @@ impl ConditionalTypeNode {
 
 impl ConditionalTypeNode {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let check_type_ =
-            required_child(v.visit_node_hooked(Some(self.check_type())), self.check_type());
-        let extends_type_ =
-            required_child(v.visit_node_hooked(Some(self.extends_type())), self.extends_type());
-        let true_type_ =
-            required_child(v.visit_node_hooked(Some(self.true_type())), self.true_type());
-        let false_type_ =
-            required_child(v.visit_node_hooked(Some(self.false_type())), self.false_type());
+        let check_type_ = required_child(v.visit_node_hooked(Some(self.check_type())));
+        let extends_type_ = required_child(v.visit_node_hooked(Some(self.extends_type())));
+        let true_type_ = required_child(v.visit_node_hooked(Some(self.true_type())));
+        let false_type_ = required_child(v.visit_node_hooked(Some(self.false_type())));
         v.factory.update_conditional_type_node(
             node,
             check_type_,
@@ -17490,7 +17512,7 @@ impl TypeOperatorNode {
 
 impl TypeOperatorNode {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let type_node_ = required_child(v.visit_node_hooked(Some(self.type_())), self.type_());
+        let type_node_ = required_child(v.visit_node_hooked(Some(self.type_())));
         v.factory.update_type_operator_node(node, self.operator(), type_node_)
     }
 }
@@ -17509,8 +17531,7 @@ impl InferTypeNode {
 
 impl InferTypeNode {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let type_parameter_ =
-            required_child(v.visit_node_hooked(Some(self.type_parameter())), self.type_parameter());
+        let type_parameter_ = required_child(v.visit_node_hooked(Some(self.type_parameter())));
         v.factory.update_infer_type_node(node, type_parameter_)
     }
 }
@@ -17529,8 +17550,7 @@ impl ArrayTypeNode {
 
 impl ArrayTypeNode {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let element_type_ =
-            required_child(v.visit_node_hooked(Some(self.element_type())), self.element_type());
+        let element_type_ = required_child(v.visit_node_hooked(Some(self.element_type())));
         v.factory.update_array_type_node(node, element_type_)
     }
 }
@@ -17549,10 +17569,8 @@ impl IndexedAccessTypeNode {
 
 impl IndexedAccessTypeNode {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let object_type_ =
-            required_child(v.visit_node_hooked(Some(self.object_type())), self.object_type());
-        let index_type_ =
-            required_child(v.visit_node_hooked(Some(self.index_type())), self.index_type());
+        let object_type_ = required_child(v.visit_node_hooked(Some(self.object_type())));
+        let index_type_ = required_child(v.visit_node_hooked(Some(self.index_type())));
         v.factory.update_indexed_access_type_node(node, object_type_, index_type_)
     }
 }
@@ -17575,8 +17593,7 @@ impl TypeReferenceNode {
 
 impl TypeReferenceNode {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let type_name_ =
-            required_child(v.visit_node_hooked(Some(self.type_name())), self.type_name());
+        let type_name_ = required_child(v.visit_node_hooked(Some(self.type_name())));
         let type_arguments_ = v.visit_nodes_hooked(self.type_arguments());
         v.factory.update_type_reference_node(node, type_name_, type_arguments_)
     }
@@ -17600,8 +17617,7 @@ impl ExpressionWithTypeArguments {
 
 impl ExpressionWithTypeArguments {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
         let type_arguments_ = v.visit_nodes_hooked(self.type_arguments());
         v.factory.update_expression_with_type_arguments(node, expression_, type_arguments_)
     }
@@ -17625,7 +17641,7 @@ impl LiteralTypeNode {
 
 impl LiteralTypeNode {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let literal_ = required_child(v.visit_node_hooked(Some(self.literal())), self.literal());
+        let literal_ = required_child(v.visit_node_hooked(Some(self.literal())));
         v.factory.update_literal_type_node(node, literal_)
     }
 }
@@ -17655,8 +17671,7 @@ impl TypePredicateNode {
 impl TypePredicateNode {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let asserts_modifier_ = v.visit_node_hooked(self.asserts_modifier());
-        let parameter_name_ =
-            required_child(v.visit_node_hooked(Some(self.parameter_name())), self.parameter_name());
+        let parameter_name_ = required_child(v.visit_node_hooked(Some(self.parameter_name())));
         let type_node_ = v.visit_node_hooked(self.type_());
         v.factory.update_type_predicate_node(node, asserts_modifier_, parameter_name_, type_node_)
     }
@@ -17680,8 +17695,8 @@ impl ImportAttribute {
 
 impl ImportAttribute {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let name_ = v.visit_node_hooked(self.name());
-        let value_ = required_child(v.visit_node_hooked(Some(self.value())), self.value());
+        let name_ = required_nilable_child(self.name(), v.visit_node_hooked(self.name()));
+        let value_ = required_child(v.visit_node_hooked(Some(self.value())));
         v.factory.update_import_attribute(node, name_, value_)
     }
 }
@@ -17700,8 +17715,7 @@ impl ImportAttributes {
 
 impl ImportAttributes {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let attributes_ =
-            required_child(v.visit_nodes_hooked(Some(self.attributes())), self.attributes());
+        let attributes_ = required_child(v.visit_nodes_hooked(Some(self.attributes())));
         v.factory.update_import_attributes(node, self.token(), attributes_, self.multi_line())
     }
 }
@@ -17724,8 +17738,7 @@ impl TypeQueryNode {
 
 impl TypeQueryNode {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let expr_name_ =
-            required_child(v.visit_node_hooked(Some(self.expr_name())), self.expr_name());
+        let expr_name_ = required_child(v.visit_node_hooked(Some(self.expr_name())));
         let type_arguments_ = v.visit_nodes_hooked(self.type_arguments());
         v.factory.update_type_query_node(node, expr_name_, type_arguments_)
     }
@@ -17751,8 +17764,7 @@ impl MappedTypeNode {
 impl MappedTypeNode {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let readonly_token_ = v.visit_node_hooked(self.readonly_token());
-        let type_parameter_ =
-            required_child(v.visit_node_hooked(Some(self.type_parameter())), self.type_parameter());
+        let type_parameter_ = required_child(v.visit_node_hooked(Some(self.type_parameter())));
         let name_type_ = v.visit_node_hooked(self.name_type());
         let question_token_ = v.visit_node_hooked(self.question_token());
         let type_node_ = v.visit_node_hooked(self.type_());
@@ -17794,7 +17806,7 @@ impl TypeLiteralNode {
 
 impl TypeLiteralNode {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let members_ = required_child(v.visit_nodes_hooked(Some(self.members())), self.members());
+        let members_ = required_child(v.visit_nodes_hooked(Some(self.members())));
         v.factory.update_type_literal_node(node, members_)
     }
 }
@@ -17813,8 +17825,7 @@ impl TupleTypeNode {
 
 impl TupleTypeNode {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let elements_ =
-            required_child(v.visit_nodes_hooked(Some(self.elements())), self.elements());
+        let elements_ = required_child(v.visit_nodes_hooked(Some(self.elements())));
         v.factory.update_tuple_type_node(node, elements_)
     }
 }
@@ -17837,9 +17848,9 @@ impl NamedTupleMember {
 impl NamedTupleMember {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let dot_dot_dot_token_ = v.visit_node_hooked(self.dot_dot_dot_token());
-        let name_ = required_child(v.visit_node_hooked(Some(self.name())), self.name());
+        let name_ = required_child(v.visit_node_hooked(Some(self.name())));
         let question_token_ = v.visit_node_hooked(self.question_token());
-        let type_node_ = required_child(v.visit_node_hooked(Some(self.type_())), self.type_());
+        let type_node_ = required_child(v.visit_node_hooked(Some(self.type_())));
         v.factory.update_named_tuple_member(
             node,
             dot_dot_dot_token_,
@@ -17873,7 +17884,7 @@ impl OptionalTypeNode {
 
 impl OptionalTypeNode {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let type_node_ = required_child(v.visit_node_hooked(Some(self.type_())), self.type_());
+        let type_node_ = required_child(v.visit_node_hooked(Some(self.type_())));
         v.factory.update_optional_type_node(node, type_node_)
     }
 }
@@ -17892,7 +17903,7 @@ impl RestTypeNode {
 
 impl RestTypeNode {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let type_node_ = required_child(v.visit_node_hooked(Some(self.type_())), self.type_());
+        let type_node_ = required_child(v.visit_node_hooked(Some(self.type_())));
         v.factory.update_rest_type_node(node, type_node_)
     }
 }
@@ -17911,7 +17922,7 @@ impl ParenthesizedTypeNode {
 
 impl ParenthesizedTypeNode {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let type_node_ = required_child(v.visit_node_hooked(Some(self.type_())), self.type_());
+        let type_node_ = required_child(v.visit_node_hooked(Some(self.type_())));
         v.factory.update_parenthesized_type_node(node, type_node_)
     }
 }
@@ -17933,8 +17944,9 @@ impl FunctionTypeNode {
 impl FunctionTypeNode {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let type_parameters_ = v.visit_nodes_hooked(self.type_parameters());
-        let parameters_ = v.visit_nodes_hooked(self.parameters());
-        let type_node_ = v.visit_node_hooked(self.type_());
+        let parameters_ =
+            required_nilable_child(self.parameters(), v.visit_nodes_hooked(self.parameters()));
+        let type_node_ = required_nilable_child(self.type_(), v.visit_node_hooked(self.type_()));
         v.factory.update_function_type_node(node, type_parameters_, parameters_, type_node_)
     }
 }
@@ -17962,8 +17974,9 @@ impl ConstructorTypeNode {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let modifiers_ = v.visit_modifiers_hooked(self.modifiers());
         let type_parameters_ = v.visit_nodes_hooked(self.type_parameters());
-        let parameters_ = v.visit_nodes_hooked(self.parameters());
-        let type_node_ = v.visit_node_hooked(self.type_());
+        let parameters_ =
+            required_nilable_child(self.parameters(), v.visit_nodes_hooked(self.parameters()));
+        let type_node_ = required_nilable_child(self.type_(), v.visit_node_hooked(self.type_()));
         v.factory.update_constructor_type_node(
             node,
             modifiers_,
@@ -18027,11 +18040,8 @@ impl TemplateLiteralTypeNode {
 
 impl TemplateLiteralTypeNode {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let head_ = required_child(v.visit_node_hooked(Some(self.head())), self.head());
-        let template_spans_ = required_child(
-            v.visit_nodes_hooked(Some(self.template_spans())),
-            self.template_spans(),
-        );
+        let head_ = required_child(v.visit_node_hooked(Some(self.head())));
+        let template_spans_ = required_child(v.visit_nodes_hooked(Some(self.template_spans())));
         v.factory.update_template_literal_type_node(node, head_, template_spans_)
     }
 }
@@ -18054,8 +18064,8 @@ impl TemplateLiteralTypeSpan {
 
 impl TemplateLiteralTypeSpan {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let type_node_ = required_child(v.visit_node_hooked(Some(self.type_())), self.type_());
-        let literal_ = required_child(v.visit_node_hooked(Some(self.literal())), self.literal());
+        let type_node_ = required_child(v.visit_node_hooked(Some(self.type_())));
+        let literal_ = required_child(v.visit_node_hooked(Some(self.literal())));
         v.factory.update_template_literal_type_span(node, type_node_, literal_)
     }
 }
@@ -18102,8 +18112,7 @@ impl PartiallyEmittedExpression {
 
 impl PartiallyEmittedExpression {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
         v.factory.update_partially_emitted_expression(node, expression_)
     }
 }
@@ -18124,16 +18133,9 @@ impl JsxElement {
 
 impl JsxElement {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let opening_element_ = required_child(
-            v.visit_node_hooked(Some(self.opening_element())),
-            self.opening_element(),
-        );
-        let children_ =
-            required_child(v.visit_nodes_hooked(Some(self.children())), self.children());
-        let closing_element_ = required_child(
-            v.visit_node_hooked(Some(self.closing_element())),
-            self.closing_element(),
-        );
+        let opening_element_ = required_child(v.visit_node_hooked(Some(self.opening_element())));
+        let children_ = required_child(v.visit_nodes_hooked(Some(self.children())));
+        let closing_element_ = required_child(v.visit_node_hooked(Some(self.closing_element())));
         v.factory.update_jsx_element(node, opening_element_, children_, closing_element_)
     }
 }
@@ -18156,8 +18158,7 @@ impl JsxAttributes {
 
 impl JsxAttributes {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let properties_ =
-            required_child(v.visit_nodes_hooked(Some(self.properties())), self.properties());
+        let properties_ = required_child(v.visit_nodes_hooked(Some(self.properties())));
         v.factory.update_jsx_attributes(node, properties_)
     }
 }
@@ -18176,9 +18177,8 @@ impl JsxNamespacedName {
 
 impl JsxNamespacedName {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let namespace_ =
-            required_child(v.visit_node_hooked(Some(self.namespace())), self.namespace());
-        let name_ = required_child(v.visit_node_hooked(Some(self.name())), self.name());
+        let namespace_ = required_child(v.visit_node_hooked(Some(self.namespace())));
+        let name_ = required_child(v.visit_node_hooked(Some(self.name())));
         v.factory.update_jsx_namespaced_name(node, namespace_, name_)
     }
 }
@@ -18197,10 +18197,9 @@ impl JsxOpeningElement {
 
 impl JsxOpeningElement {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())), self.tag_name());
+        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())));
         let type_arguments_ = v.visit_nodes_hooked(self.type_arguments());
-        let attributes_ =
-            required_child(v.visit_node_hooked(Some(self.attributes())), self.attributes());
+        let attributes_ = required_child(v.visit_node_hooked(Some(self.attributes())));
         v.factory.update_jsx_opening_element(node, tag_name_, type_arguments_, attributes_)
     }
 }
@@ -18223,10 +18222,9 @@ impl JsxSelfClosingElement {
 
 impl JsxSelfClosingElement {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())), self.tag_name());
+        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())));
         let type_arguments_ = v.visit_nodes_hooked(self.type_arguments());
-        let attributes_ =
-            required_child(v.visit_node_hooked(Some(self.attributes())), self.attributes());
+        let attributes_ = required_child(v.visit_node_hooked(Some(self.attributes())));
         v.factory.update_jsx_self_closing_element(node, tag_name_, type_arguments_, attributes_)
     }
 }
@@ -18255,16 +18253,9 @@ impl JsxFragment {
 
 impl JsxFragment {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let opening_fragment_ = required_child(
-            v.visit_node_hooked(Some(self.opening_fragment())),
-            self.opening_fragment(),
-        );
-        let children_ =
-            required_child(v.visit_nodes_hooked(Some(self.children())), self.children());
-        let closing_fragment_ = required_child(
-            v.visit_node_hooked(Some(self.closing_fragment())),
-            self.closing_fragment(),
-        );
+        let opening_fragment_ = required_child(v.visit_node_hooked(Some(self.opening_fragment())));
+        let children_ = required_child(v.visit_nodes_hooked(Some(self.children())));
+        let closing_fragment_ = required_child(v.visit_node_hooked(Some(self.closing_fragment())));
         v.factory.update_jsx_fragment(node, opening_fragment_, children_, closing_fragment_)
     }
 }
@@ -18307,7 +18298,7 @@ impl JsxAttribute {
 
 impl JsxAttribute {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let name_ = required_child(v.visit_node_hooked(Some(self.name())), self.name());
+        let name_ = required_child(v.visit_node_hooked(Some(self.name())));
         let initializer_ = v.visit_node_hooked(self.initializer());
         v.factory.update_jsx_attribute(node, name_, initializer_)
     }
@@ -18327,8 +18318,7 @@ impl JsxSpreadAttribute {
 
 impl JsxSpreadAttribute {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
         v.factory.update_jsx_spread_attribute(node, expression_)
     }
 }
@@ -18347,7 +18337,7 @@ impl JsxClosingElement {
 
 impl JsxClosingElement {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())), self.tag_name());
+        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())));
         v.factory.update_jsx_closing_element(node, tag_name_)
     }
 }
@@ -18400,9 +18390,8 @@ impl SyntaxList {
 
 impl SyntaxList {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let children = same_map_nodes(self.children(), |n| {
-            v.visit_node_hooked(Some(n)).expect("visitor removed a raw list element")
-        });
+        let children =
+            same_map_nodes(self.children(), |n| required_child(v.visit_node_hooked(Some(n))));
         v.factory.update_syntax_list(node, children)
     }
 }
@@ -18421,7 +18410,7 @@ impl JSDoc {
 
 impl JSDoc {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let comment_ = required_child(v.visit_nodes_hooked(Some(self.comment())), self.comment());
+        let comment_ = required_child(v.visit_nodes_hooked(Some(self.comment())));
         let tags_ = v.visit_nodes_hooked(self.tags());
         v.factory.update_jsdoc(node, comment_, tags_)
     }
@@ -18441,7 +18430,7 @@ impl JSDocTypeExpression {
 
 impl JSDocTypeExpression {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let type_node_ = required_child(v.visit_node_hooked(Some(self.type_())), self.type_());
+        let type_node_ = required_child(v.visit_node_hooked(Some(self.type_())));
         v.factory.update_jsdoc_type_expression(node, type_node_)
     }
 }
@@ -18460,7 +18449,7 @@ impl JSDocNonNullableType {
 
 impl JSDocNonNullableType {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let type_node_ = required_child(v.visit_node_hooked(Some(self.type_())), self.type_());
+        let type_node_ = required_child(v.visit_node_hooked(Some(self.type_())));
         v.factory.update_jsdoc_non_nullable_type(node, type_node_)
     }
 }
@@ -18479,7 +18468,7 @@ impl JSDocNullableType {
 
 impl JSDocNullableType {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let type_node_ = required_child(v.visit_node_hooked(Some(self.type_())), self.type_());
+        let type_node_ = required_child(v.visit_node_hooked(Some(self.type_())));
         v.factory.update_jsdoc_nullable_type(node, type_node_)
     }
 }
@@ -18508,7 +18497,7 @@ impl JSDocVariadicType {
 
 impl JSDocVariadicType {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let type_node_ = required_child(v.visit_node_hooked(Some(self.type_())), self.type_());
+        let type_node_ = required_child(v.visit_node_hooked(Some(self.type_())));
         v.factory.update_jsdoc_variadic_type(node, type_node_)
     }
 }
@@ -18527,7 +18516,7 @@ impl JSDocOptionalType {
 
 impl JSDocOptionalType {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let type_node_ = required_child(v.visit_node_hooked(Some(self.type_())), self.type_());
+        let type_node_ = required_child(v.visit_node_hooked(Some(self.type_())));
         v.factory.update_jsdoc_optional_type(node, type_node_)
     }
 }
@@ -18546,11 +18535,8 @@ impl JSDocTypeTag {
 
 impl JSDocTypeTag {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())), self.tag_name());
-        let type_expression_ = required_child(
-            v.visit_node_hooked(Some(self.type_expression())),
-            self.type_expression(),
-        );
+        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())));
+        let type_expression_ = required_child(v.visit_node_hooked(Some(self.type_expression())));
         let comment_ = v.visit_nodes_hooked(self.comment());
         v.factory.update_jsdoc_type_tag(node, tag_name_, type_expression_, comment_)
     }
@@ -18574,7 +18560,7 @@ impl JSDocUnknownTag {
 
 impl JSDocUnknownTag {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())), self.tag_name());
+        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())));
         let comment_ = v.visit_nodes_hooked(self.comment());
         v.factory.update_jsdoc_unknown_tag(node, tag_name_, comment_)
     }
@@ -18597,12 +18583,9 @@ impl JSDocTemplateTag {
 
 impl JSDocTemplateTag {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())), self.tag_name());
+        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())));
         let constraint_ = v.visit_node_hooked(self.constraint());
-        let type_parameters_ = required_child(
-            v.visit_nodes_hooked(Some(self.type_parameters())),
-            self.type_parameters(),
-        );
+        let type_parameters_ = required_child(v.visit_nodes_hooked(Some(self.type_parameters())));
         let comment_ = v.visit_nodes_hooked(self.comment());
         v.factory.update_jsdoc_template_tag(
             node,
@@ -18637,7 +18620,7 @@ impl JSDocReturnTag {
 
 impl JSDocReturnTag {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())), self.tag_name());
+        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())));
         let type_expression_ = v.visit_node_hooked(self.type_expression());
         let comment_ = v.visit_nodes_hooked(self.comment());
         v.factory.update_jsdoc_return_tag(node, tag_name_, type_expression_, comment_)
@@ -18662,7 +18645,7 @@ impl JSDocPublicTag {
 
 impl JSDocPublicTag {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())), self.tag_name());
+        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())));
         let comment_ = v.visit_nodes_hooked(self.comment());
         v.factory.update_jsdoc_public_tag(node, tag_name_, comment_)
     }
@@ -18682,7 +18665,7 @@ impl JSDocPrivateTag {
 
 impl JSDocPrivateTag {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())), self.tag_name());
+        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())));
         let comment_ = v.visit_nodes_hooked(self.comment());
         v.factory.update_jsdoc_private_tag(node, tag_name_, comment_)
     }
@@ -18702,7 +18685,7 @@ impl JSDocProtectedTag {
 
 impl JSDocProtectedTag {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())), self.tag_name());
+        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())));
         let comment_ = v.visit_nodes_hooked(self.comment());
         v.factory.update_jsdoc_protected_tag(node, tag_name_, comment_)
     }
@@ -18722,7 +18705,7 @@ impl JSDocReadonlyTag {
 
 impl JSDocReadonlyTag {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())), self.tag_name());
+        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())));
         let comment_ = v.visit_nodes_hooked(self.comment());
         v.factory.update_jsdoc_readonly_tag(node, tag_name_, comment_)
     }
@@ -18742,7 +18725,7 @@ impl JSDocOverrideTag {
 
 impl JSDocOverrideTag {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())), self.tag_name());
+        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())));
         let comment_ = v.visit_nodes_hooked(self.comment());
         v.factory.update_jsdoc_override_tag(node, tag_name_, comment_)
     }
@@ -18762,7 +18745,7 @@ impl JSDocDeprecatedTag {
 
 impl JSDocDeprecatedTag {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())), self.tag_name());
+        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())));
         let comment_ = v.visit_nodes_hooked(self.comment());
         v.factory.update_jsdoc_deprecated_tag(node, tag_name_, comment_)
     }
@@ -18782,7 +18765,7 @@ impl JSDocSeeTag {
 
 impl JSDocSeeTag {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())), self.tag_name());
+        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())));
         let name_expression_ = v.visit_node_hooked(self.name_expression());
         let comment_ = v.visit_nodes_hooked(self.comment());
         v.factory.update_jsdoc_see_tag(node, tag_name_, name_expression_, comment_)
@@ -18807,9 +18790,8 @@ impl JSDocImplementsTag {
 
 impl JSDocImplementsTag {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())), self.tag_name());
-        let class_name_ =
-            required_child(v.visit_node_hooked(Some(self.class_name())), self.class_name());
+        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())));
+        let class_name_ = required_child(v.visit_node_hooked(Some(self.class_name())));
         let comment_ = v.visit_nodes_hooked(self.comment());
         v.factory.update_jsdoc_implements_tag(node, tag_name_, class_name_, comment_)
     }
@@ -18833,9 +18815,8 @@ impl JSDocAugmentsTag {
 
 impl JSDocAugmentsTag {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())), self.tag_name());
-        let class_name_ =
-            required_child(v.visit_node_hooked(Some(self.class_name())), self.class_name());
+        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())));
+        let class_name_ = required_child(v.visit_node_hooked(Some(self.class_name())));
         let comment_ = v.visit_nodes_hooked(self.comment());
         v.factory.update_jsdoc_augments_tag(node, tag_name_, class_name_, comment_)
     }
@@ -18859,11 +18840,8 @@ impl JSDocSatisfiesTag {
 
 impl JSDocSatisfiesTag {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())), self.tag_name());
-        let type_expression_ = required_child(
-            v.visit_node_hooked(Some(self.type_expression())),
-            self.type_expression(),
-        );
+        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())));
+        let type_expression_ = required_child(v.visit_node_hooked(Some(self.type_expression())));
         let comment_ = v.visit_nodes_hooked(self.comment());
         v.factory.update_jsdoc_satisfies_tag(node, tag_name_, type_expression_, comment_)
     }
@@ -18887,7 +18865,7 @@ impl JSDocThrowsTag {
 
 impl JSDocThrowsTag {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())), self.tag_name());
+        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())));
         let type_expression_ = v.visit_node_hooked(self.type_expression());
         let comment_ = v.visit_nodes_hooked(self.comment());
         v.factory.update_jsdoc_throws_tag(node, tag_name_, type_expression_, comment_)
@@ -18912,11 +18890,8 @@ impl JSDocThisTag {
 
 impl JSDocThisTag {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())), self.tag_name());
-        let type_expression_ = required_child(
-            v.visit_node_hooked(Some(self.type_expression())),
-            self.type_expression(),
-        );
+        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())));
+        let type_expression_ = required_child(v.visit_node_hooked(Some(self.type_expression())));
         let comment_ = v.visit_nodes_hooked(self.comment());
         v.factory.update_jsdoc_this_tag(node, tag_name_, type_expression_, comment_)
     }
@@ -18944,12 +18919,9 @@ impl JSDocImportTag {
 
 impl JSDocImportTag {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())), self.tag_name());
+        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())));
         let import_clause_ = v.visit_node_hooked(self.import_clause());
-        let module_specifier_ = required_child(
-            v.visit_node_hooked(Some(self.module_specifier())),
-            self.module_specifier(),
-        );
+        let module_specifier_ = required_child(v.visit_node_hooked(Some(self.module_specifier())));
         let attributes_ = v.visit_node_hooked(self.attributes());
         let comment_ = v.visit_nodes_hooked(self.comment());
         v.factory.update_jsdoc_import_tag(
@@ -18990,11 +18962,8 @@ impl JSDocCallbackTag {
 
 impl JSDocCallbackTag {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())), self.tag_name());
-        let type_expression_ = required_child(
-            v.visit_node_hooked(Some(self.type_expression())),
-            self.type_expression(),
-        );
+        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())));
+        let type_expression_ = required_child(v.visit_node_hooked(Some(self.type_expression())));
         let name_ = v.visit_node_hooked(self.name());
         let comment_ = v.visit_nodes_hooked(self.comment());
         v.factory.update_jsdoc_callback_tag(node, tag_name_, type_expression_, name_, comment_)
@@ -19024,11 +18993,8 @@ impl JSDocOverloadTag {
 
 impl JSDocOverloadTag {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())), self.tag_name());
-        let type_expression_ = required_child(
-            v.visit_node_hooked(Some(self.type_expression())),
-            self.type_expression(),
-        );
+        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())));
+        let type_expression_ = required_child(v.visit_node_hooked(Some(self.type_expression())));
         let comment_ = v.visit_nodes_hooked(self.comment());
         v.factory.update_jsdoc_overload_tag(node, tag_name_, type_expression_, comment_)
     }
@@ -19055,7 +19021,7 @@ impl JSDocTypedefTag {
 
 impl JSDocTypedefTag {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())), self.tag_name());
+        let tag_name_ = required_child(v.visit_node_hooked(Some(self.tag_name())));
         let type_expression_ = v.visit_node_hooked(self.type_expression());
         let name_ = v.visit_node_hooked(self.name());
         let comment_ = v.visit_nodes_hooked(self.comment());
@@ -19081,7 +19047,7 @@ impl JSDocTypedefTag {
 impl JSDocSignature {
     fn for_each_child<V: FnMut(P<Node>) -> bool + ?Sized>(&self, v: &mut V) -> bool {
         visit_node_list(v, self.type_parameters())
-            || visit_node_list(v, self.parameters())
+            || visit_node_list(v, Some(self.parameters()))
             || visit(v, self.type_())
     }
 }
@@ -19089,7 +19055,7 @@ impl JSDocSignature {
 impl JSDocSignature {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let type_parameters_ = v.visit_nodes_hooked(self.type_parameters());
-        let parameters_ = v.visit_nodes_hooked(self.parameters());
+        let parameters_ = required_child(v.visit_nodes_hooked(Some(self.parameters())));
         let type_node_ = v.visit_node_hooked(self.type_());
         v.factory.update_jsdoc_signature(node, type_parameters_, parameters_, type_node_)
     }
@@ -19113,7 +19079,7 @@ impl JSDocNameReference {
 
 impl JSDocNameReference {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let name_ = required_child(v.visit_node_hooked(Some(self.name())), self.name());
+        let name_ = required_child(v.visit_node_hooked(Some(self.name())));
         v.factory.update_jsdoc_name_reference(node, name_)
     }
 }
@@ -19136,7 +19102,7 @@ impl ModuleDeclaration {
 impl ModuleDeclaration {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let modifiers_ = v.visit_modifiers_hooked(self.modifiers());
-        let name_ = required_child(v.visit_node_hooked(Some(self.name())), self.name());
+        let name_ = required_child(v.visit_node_hooked(Some(self.name())));
         let attributes_ = v.visit_node_hooked(self.attributes());
         let body_ = v.visit_node_hooked(self.body());
         v.factory.update_module_declaration(
@@ -19175,11 +19141,8 @@ impl ImportEqualsDeclaration {
 impl ImportEqualsDeclaration {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let modifiers_ = v.visit_modifiers_hooked(self.modifiers());
-        let name_ = required_child(v.visit_node_hooked(Some(self.name())), self.name());
-        let module_reference_ = required_child(
-            v.visit_node_hooked(Some(self.module_reference())),
-            self.module_reference(),
-        );
+        let name_ = required_child(v.visit_node_hooked(Some(self.name())));
+        let module_reference_ = required_child(v.visit_node_hooked(Some(self.module_reference())));
         v.factory.update_import_equals_declaration(
             node,
             modifiers_,
@@ -19258,7 +19221,7 @@ impl ImportTypeNode {
 
 impl ImportTypeNode {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let argument_ = required_child(v.visit_node_hooked(Some(self.argument())), self.argument());
+        let argument_ = required_child(v.visit_node_hooked(Some(self.argument())));
         let attributes_ = v.visit_node_hooked(self.attributes());
         let qualifier_ = v.visit_node_hooked(self.qualifier());
         let type_arguments_ = v.visit_nodes_hooked(self.type_arguments());
@@ -19333,7 +19296,7 @@ impl ImportSpecifier {
 impl ImportSpecifier {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let property_name_ = v.visit_node_hooked(self.property_name());
-        let name_ = required_child(v.visit_node_hooked(Some(self.name())), self.name());
+        let name_ = required_child(v.visit_node_hooked(Some(self.name())));
         v.factory.update_import_specifier(node, self.is_type_only(), property_name_, name_)
     }
 }
@@ -19424,7 +19387,7 @@ impl TypeParameterDeclaration {
 impl TypeParameterDeclaration {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let modifiers_ = v.visit_modifiers_hooked(self.modifiers());
-        let name_ = required_child(v.visit_node_hooked(Some(self.name())), self.name());
+        let name_ = required_child(v.visit_node_hooked(Some(self.name())));
         let constraint_ = v.visit_node_hooked(self.constraint());
         let expression_ = v.visit_node_hooked(self.expression());
         let default_type_ = v.visit_node_hooked(self.default_type());
@@ -19463,9 +19426,8 @@ impl SyntheticReferenceExpression {
 
 impl SyntheticReferenceExpression {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
-        let expression_ =
-            required_child(v.visit_node_hooked(Some(self.expression())), self.expression());
-        let this_arg_ = required_child(v.visit_node_hooked(Some(self.this_arg())), self.this_arg());
+        let expression_ = required_child(v.visit_node_hooked(Some(self.expression())));
+        let this_arg_ = required_child(v.visit_node_hooked(Some(self.this_arg())));
         v.factory.update_synthetic_reference_expression(node, expression_, this_arg_)
     }
 }
@@ -19489,7 +19451,7 @@ impl JSDocTypeLiteral {
 impl JSDocTypeLiteral {
     fn visit_each_child(&self, node: P<Node>, v: &mut NodeVisitor) -> P<Node> {
         let jsdoc_property_tags = same_map_nodes(self.jsdoc_property_tags(), |n| {
-            v.visit_node_hooked(Some(n)).expect("visitor removed a raw list element")
+            required_child(v.visit_node_hooked(Some(n)))
         });
         v.factory.update_jsdoc_type_literal(node, jsdoc_property_tags, self.is_array_type())
     }

@@ -1,3 +1,4 @@
+mod arkts;
 mod common;
 mod decoder;
 mod golden_compat;

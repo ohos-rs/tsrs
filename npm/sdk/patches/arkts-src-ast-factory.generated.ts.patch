@@ -1,7 +1,7 @@
-# tsrs dynamic ArkTS API and binary AST protocol 10.
+# tsrs dynamic ArkTS API and binary AST protocol 11.
 --- a/src/ast/factory.generated.ts
 +++ b/src/ast/factory.generated.ts
-@@ -395,6 +395,9 @@
+@@ -407,6 +407,9 @@ export class NodeObject {
      get equalsToken(): any {
          return this._data?.equalsToken;
      }
@@ -11,7 +11,7 @@
      get exclamationToken(): any {
          return this._data?.exclamationToken;
      }
-@@ -455,6 +458,9 @@
+@@ -467,6 +470,9 @@ export class NodeObject {
      get isExportEquals(): any {
          return this._data?.isExportEquals;
      }
@@ -21,25 +21,25 @@
      get isNameFirst(): any {
          return this._data?.isNameFirst;
      }
-@@ -589,6 +595,9 @@
-     }
+@@ -602,6 +608,9 @@ export class NodeObject {
      get right(): any {
          return this._data?.right;
-+    }
+     }
 +    get arktsParseOptions(): any {
 +        return this._data?.arktsParseOptions;
-     }
++    }
      get scriptKind(): any {
          return this._data?.scriptKind;
-@@ -776,6 +785,7 @@
+     }
+@@ -807,6 +816,7 @@ export function cloneNode<T extends Node>(node: T): T {
      const data = cloneNodeData(node);
      const clone = new NodeObject(node.kind, data);
-     (clone as any).flags = node.flags;
+     (clone as any).flags = node.flags | NodeFlags.Synthesized;
 +    (clone as any).isVirtual = node.isVirtual;
      (clone as any).pos = node.pos;
      (clone as any).end = node.end;
-     return clone as unknown as T;
-@@ -931,7 +941,7 @@
+     return setOriginalNode(clone as unknown as T, node);
+@@ -966,7 +976,7 @@ function cloneNodeData(node: Node): any {
          case SyntaxKind.ElementAccessExpression:
              return { expression: n.expression, questionDotToken: n.questionDotToken, argumentExpression: n.argumentExpression };
          case SyntaxKind.CallExpression:
@@ -48,7 +48,7 @@
          case SyntaxKind.NewExpression:
              return { expression: n.expression, typeArguments: n.typeArguments, arguments: n.arguments };
          case SyntaxKind.MetaProperty:
-@@ -1117,7 +1127,7 @@
+@@ -1152,7 +1162,7 @@ function cloneNodeData(node: Node): any {
          case SyntaxKind.ImportType:
              return { isTypeOf: n.isTypeOf, argument: n.argument, attributes: n.attributes, qualifier: n.qualifier, typeArguments: n.typeArguments };
          case SyntaxKind.ImportClause:
@@ -57,7 +57,7 @@
          case SyntaxKind.ImportSpecifier:
              return { isTypeOnly: n.isTypeOnly, propertyName: n.propertyName, name: n.name };
          case SyntaxKind.JSDocText:
-@@ -1408,7 +1418,8 @@
+@@ -1443,7 +1453,8 @@ const forEachChildTable: Record<number, ForEachChildFunction> = {
          visitNode(cbNode, data.expression) ||
          visitNode(cbNode, data.questionDotToken) ||
          visitNodes(cbNode, cbNodes, data.typeArguments) ||
@@ -67,7 +67,7 @@
      [SyntaxKind.NewExpression]: (data, cbNode, cbNodes) =>
          visitNode(cbNode, data.expression) ||
          visitNodes(cbNode, cbNodes, data.typeArguments) ||
-@@ -2735,6 +2746,10 @@
+@@ -2780,6 +2791,10 @@ const yieldEachChildTable: Record<number, YieldEachChildFunction> = {
              const res = yield n;
              if (res) return res;
          }
@@ -78,7 +78,7 @@
      },
      [SyntaxKind.NewExpression]: function* (data) {
          if (data.expression) {
-@@ -4543,12 +4558,13 @@
+@@ -4581,12 +4596,13 @@ export function createElementAccessExpression(expression: Expression, questionDo
      return node;
  }
  
@@ -91,9 +91,9 @@
          arguments: createNodeArray(arguments_),
 +        etsBody,
      }) as unknown as CallExpression;
-     (node as any).flags = flags;
+     (node as any).flags = flags | NodeFlags.Synthesized;
      return node;
-@@ -5254,9 +5270,10 @@
+@@ -5292,9 +5308,10 @@ export function createImportTypeNode(isTypeOf: boolean = false, argument: TypeNo
      }) as unknown as ImportTypeNode;
  }
  
@@ -105,23 +105,23 @@
          name,
          namedBindings,
      }) as unknown as ImportClause;
-@@ -5647,8 +5664,8 @@
-     return node.expression !== expression || node.questionDotToken !== questionDotToken || node.argumentExpression !== argumentExpression ? createElementAccessExpression(expression, questionDotToken, argumentExpression, node.flags) : node;
+@@ -5679,8 +5696,8 @@ export function updateElementAccessExpression(node: ElementAccessExpression, exp
+     return node.expression !== expression || node.questionDotToken !== questionDotToken || node.argumentExpression !== argumentExpression ? update(createElementAccessExpression(expression, questionDotToken, argumentExpression, node.flags), node) : node;
  }
  
 -export function updateCallExpression(node: CallExpression, expression: Expression, questionDotToken: QuestionDotToken | undefined, typeArguments: readonly TypeNode[] | undefined, arguments_: readonly Expression[]): CallExpression {
--    return node.expression !== expression || node.questionDotToken !== questionDotToken || node.typeArguments !== typeArguments || node.arguments !== arguments_ ? createCallExpression(expression, questionDotToken, typeArguments, arguments_, node.flags) : node;
+-    return node.expression !== expression || node.questionDotToken !== questionDotToken || node.typeArguments !== typeArguments || node.arguments !== arguments_ ? update(createCallExpression(expression, questionDotToken, typeArguments, arguments_, node.flags), node) : node;
 +export function updateCallExpression(node: CallExpression, expression: Expression, questionDotToken: QuestionDotToken | undefined, typeArguments: readonly TypeNode[] | undefined, arguments_: readonly Expression[], etsBody?: Block): CallExpression {
-+    return node.expression !== expression || node.questionDotToken !== questionDotToken || node.typeArguments !== typeArguments || node.arguments !== arguments_ || node.etsBody !== etsBody ? createCallExpression(expression, questionDotToken, typeArguments, arguments_, etsBody, node.flags) : node;
++    return node.expression !== expression || node.questionDotToken !== questionDotToken || node.typeArguments !== typeArguments || node.arguments !== arguments_ || node.etsBody !== etsBody ? update(createCallExpression(expression, questionDotToken, typeArguments, arguments_, etsBody, node.flags), node) : node;
  }
  
  export function updateNewExpression(node: NewExpression, expression: Expression, typeArguments?: readonly TypeNode[], arguments_?: readonly Expression[]): NewExpression {
-@@ -6004,7 +6021,7 @@
+@@ -6036,7 +6053,7 @@ export function updateImportTypeNode(node: ImportTypeNode, argument: TypeNode, a
  }
  
  export function updateImportClause(node: ImportClause, name?: Identifier, namedBindings?: NamedImportBindings): ImportClause {
--    return node.name !== name || node.namedBindings !== namedBindings ? createImportClause(node.phaseModifier, name, namedBindings) : node;
-+    return node.name !== name || node.namedBindings !== namedBindings ? createImportClause(node.phaseModifier, node.isLazy, name, namedBindings) : node;
+-    return node.name !== name || node.namedBindings !== namedBindings ? update(createImportClause(node.phaseModifier, name, namedBindings), node) : node;
++    return node.name !== name || node.namedBindings !== namedBindings ? update(createImportClause(node.phaseModifier, node.isLazy, name, namedBindings), node) : node;
  }
  
  export function updateImportSpecifier(node: ImportSpecifier, propertyName: ModuleExportName | undefined, name: Identifier): ImportSpecifier {

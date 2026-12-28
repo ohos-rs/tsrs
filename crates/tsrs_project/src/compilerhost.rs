@@ -177,13 +177,17 @@ impl CompilerHost for CompilerHostImpl {
     // GetSourceFile implements compiler.CompilerHost. Files are cached in parseCache
     // and acquired immediately for the in-progress program.
     fn get_source_file(&self, mut opts: SourceFileParseOptions) -> Option<P<SourceFile>> {
-        self.ensure_alive();
+        // One read of `builder` covers `ensure_alive`: `freeze` clears the builder and the project together. The
+        // guard is held across the parse; its only writer, `freeze`, runs after the program build has joined.
+        let builder = self.builder.read().unwrap();
+        let builder =
+            builder.as_ref().expect("method must not be called after snapshot initialization");
         let fh = self.source_fs.get_file_by_path(&opts.file_name, &opts.path)?;
         // A reused file's options describe the previous snapshot's Kit inputs.
         opts.kit_config_key.clear();
         let key = new_parse_cache_key(opts, fh.hash(), fh.kind());
-        let (cache, journal) = self.builder_parse_cache_journal();
-        let file = journal.acquire(&cache, key.clone(), Arc::clone(&fh).into());
+        let (cache, journal) = (&builder.parse_cache, &builder.parse_cache_journal);
+        let file = journal.acquire(cache, key.clone(), Arc::clone(&fh).into());
         let mut hash = xxhash_rust::xxh3::Xxh3::new();
         let needs_transform = tsrs_compiler::KitImportProcessor::configuration_inputs(
             file,
@@ -210,8 +214,8 @@ impl CompilerHost for CompilerHostImpl {
                 Arc::clone(&self.source_fs) as Arc<dyn FS>,
             )),
         };
-        let transformed = journal.acquire(&cache, transformed_key, input);
-        journal.deref(&cache, &key);
+        let transformed = journal.acquire(cache, transformed_key, input);
+        journal.deref(cache, &key);
         Some(transformed)
     }
 
@@ -279,19 +283,15 @@ impl CompilerHost for CompilerHostImpl {
     fn content_mapper_project(&self) -> Option<Arc<dyn contentmapper::Project>> {
         self.content_mapper_project
             .get_or_init(|| {
-                let builder = self.builder.read().unwrap();
-                let content_mapper_host = builder.as_ref()?.content_mapper_host.as_ref()?;
-                // References into the command line's own list (an arena object): the host keys the project by
-                // their addresses.
-                let command_line: &'static ParsedCommandLine =
-                    self.project.read().unwrap().as_ref()?.1?.get();
-                if command_line.content_mappers().is_empty() {
-                    return None;
-                }
-                content_mapper_host.project(contentmapper::ProjectSpec {
-                    config_file_name: command_line.config_name().to_string(),
-                    mappers: command_line.content_mappers().iter().collect(),
-                    compiler_options: command_line.compiler_options(),
+                let host = self.builder.read().unwrap().as_ref()?.content_mapper_host.clone()?;
+                let root = self.project.read().unwrap().as_ref()?.1?;
+                tsrs_compiler::new_content_mapper_projects(&*host, root, |name| {
+                    let path = tsrs_core::tspath::to_path(
+                        name,
+                        &self.current_directory,
+                        self.fs().use_case_sensitive_file_names(),
+                    );
+                    self.get_resolved_project_reference(name, path)
                 })
             })
             .clone()

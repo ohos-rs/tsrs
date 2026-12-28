@@ -91,22 +91,40 @@ fn range_callbacks_can_mutate_the_map() {
 }
 
 #[test]
+fn retain_keeps_the_entries_the_callback_accepts() {
+    let m = SyncMap::default();
+    for i in 0..10_000_u64 {
+        m.store(i, i * 2);
+    }
+    let mut visited = 0;
+    m.retain(|key, value| {
+        assert_eq!(*value, key * 2);
+        visited += 1;
+        key % 3 == 0
+    });
+    assert_eq!(visited, 10_000);
+    assert_eq!(m.size(), 3334);
+    assert!((0..10_000).all(|i| m.load(&i) == (i % 3 == 0).then_some(i * 2)));
+    SyncMap::<u64, u64>::default().retain(|_, _| unreachable!("an empty map has no entries"));
+}
+
+#[test]
 fn empty_maps_and_clones_remain_independent() {
     let m = SyncMap::<u64, u64>::default();
-    assert_eq!(m.load(&1u64), None);
-    m.delete(&1u64);
+    assert_eq!(m.load(&1), None);
+    m.delete(&1);
     m.clear();
-    assert!(m.keys().is_empty());
+    assert_eq!(m.keys(), Vec::<u64>::new());
     assert!(m.to_map().is_empty());
     let empty_clone = m.clone_map();
     m.store(1, 2);
-    assert_eq!(empty_clone.load(&1u64), None);
+    assert_eq!(empty_clone.load(&1), None);
     let populated_clone = m.clone_map();
     m.clear();
-    assert_eq!(populated_clone.load(&1u64), Some(2));
+    assert_eq!(populated_clone.load(&1), Some(2));
     m.store(3, 4);
-    assert_eq!(m.load(&3u64), Some(4));
-    assert_eq!(populated_clone.load(&3u64), None);
+    assert_eq!(m.load(&3), Some(4));
+    assert_eq!(populated_clone.load(&3), None);
 }
 
 #[test]

@@ -35,7 +35,7 @@ outside this port. Ordinary `.ts`/`.tsx` files retain the pinned TypeScript gram
   attribute supplementation. Snapshot identity fingerprints the actual Kit config inputs; changes,
   deletion and creation invalidate the dependent parse without mutating previous snapshots.
 - Native snapshot APIs for build/linter diagnostics, source graphs, annotation information and transform
-  type facts. Protocol 10 carries ETS parse options, virtual nodes, component bodies and lazy imports.
+  type facts. Protocol 11 carries ETS parse options, virtual nodes, component bodies and lazy imports.
 
 ## Configuration
 
@@ -84,9 +84,9 @@ programs always use `noEmit`; Rust/OXC/Rolldown own JS, declarations and runtime
 Compiler calls use Rust values; only SDK CommonJS callbacks cross the JavaScript ABI. The executable locator,
 process transport and separate compiler distribution are removed. See the [embedding contract](NODE_API.md#in-process-rust-embedding).
 
-Use tsrs's owned Node SDK with this server: protocol 10 replaces protocol 9 for both TS and ETS ASTs. The SDK
+Use tsrs's owned Node SDK with this server: protocol 11 extends upstream protocol 10 for both TS and ETS ASTs. The SDK
 preserves virtual nodes, parser metadata, clones and leases; sync and async Program objects expose the ArkTS
-queries. The old upstream protocol-9 client is not supported against this server.
+queries. Clients using either upstream or earlier fork wire formats must upgrade with the server.
 
 Static ArkTS is excluded. Ordinary JavaScript/TypeScript class static members and static blocks remain in scope.
 tsrs does not bundle an OpenHarmony SDK or perform ArkUI/runtime JS lowering. This is the same division used by
@@ -97,15 +97,15 @@ snapshot updates, independently of CLI watch support.
 ## Tests
 
 ```sh
-cargo test -p tsrs_parser --test arkts
-cargo test -p tsrs_cli --test arkts
+cargo test -p tsrs_parser --test integration arkts::
+cargo test -p tsrs_cli --test integration arkts::
 node npm/build.mjs --sdk-only
 cargo test -p tsrs_module -p tsrs_tsoptions -p tsrs_api_codec -p tsrs_api
 node tools/node-api/tests/arkts.mjs
 python3 tools/oracle/arkts/run.py --source /path/to/openharmony/third_party/typescript --reference /path/to/tsgo-ohos
 python3 tools/oracle/arkts/capture.py --reference-source target/reference/typescript-ohos
 python3 tools/oracle/arkts/semantic.py --reference /path/to/tsgo-ohos
-TSRS_ARKTS_REFERENCE=/absolute/path/to/tsgo-ohos cargo test -p tsrs_cli --test arkts annotation_reference_programs
+TSRS_ARKTS_REFERENCE=/absolute/path/to/tsgo-ohos cargo test -p tsrs_cli --test integration arkts::annotation_reference_programs
 ```
 
 The CLI fixtures exercise accepted and rejected component calls, annotation declarations/usages, source retention,

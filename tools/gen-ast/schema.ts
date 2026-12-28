@@ -548,7 +548,7 @@ export class ListType extends TypeBase {
     formatTypeScript(): string {
         const elementType = this.elementType.formatTypeScript();
         if (this.listKind === "raw") {
-            return `readonly ${elementType}[]`;
+            return `readonly ${this.elementType.kind === "union" ? `(${elementType})` : elementType}[]`;
         }
         return `NodeArray<${elementType}>`;
     }
@@ -1261,10 +1261,20 @@ export class SchemaAPI {
     }
 }
 
-// ArkTS 1.1 additions from Arkdown's pinned OH TypeScript fork. Keep the
-// upstream schema read-only and share this overlay with both Rust generators.
-const schema = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/scripts/tsc/ast.json"), "utf-8")) as Schema;
-schema.nodes.definitions.CallExpression.members!.splice(4, 0, { name: "EtsBody", type: "Block", optional: true });
-schema.nodes.definitions.ImportClause.members!.splice(1, 0, { name: "IsLazy", type: "bool" });
-export const api = new SchemaAPI(schema);
-api.validate();
+function readSchema(): SchemaAPI {
+    const definition = JSON.parse(
+        fs.readFileSync(path.join(ROOT, "tools/scripts/tsc/ast.json"), "utf-8"),
+    ) as Schema;
+    // Apply the OH parser fields on each load, including a schema reload.
+    definition.nodes.definitions.CallExpression.members!.splice(4, 0, { name: "EtsBody", type: "Block", optional: true });
+    definition.nodes.definitions.ImportClause.members!.splice(1, 0, { name: "IsLazy", type: "bool" });
+    const schema = new SchemaAPI(definition);
+    schema.validate();
+    return schema;
+}
+
+export let api = readSchema();
+
+export function reloadSchema(): void {
+    api = readSchema();
+}

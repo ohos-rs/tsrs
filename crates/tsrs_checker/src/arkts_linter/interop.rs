@@ -62,7 +62,7 @@ impl ArkTsLinter<'_> {
             }
             return;
         }
-        if !matches!(resolved.extension, tspath::EXTENSION_ETS | tspath::EXTENSION_DETS)
+        if !matches!(resolved.extension(), tspath::EXTENSION_ETS | tspath::EXTENSION_DETS)
             || matches!(base_name.as_str(), "@arkts.lang.d.ets" | "@arkts.collections.d.ets")
         {
             return;
@@ -186,7 +186,7 @@ impl ArkTsLinter<'_> {
                 }
                 return;
             }
-            if matches!(resolved.extension, tspath::EXTENSION_ETS | tspath::EXTENSION_DETS) {
+            if matches!(resolved.extension(), tspath::EXTENSION_ETS | tspath::EXTENSION_DETS) {
                 self.add(specifier, Fault::NoTSReExportETS);
             }
             return;

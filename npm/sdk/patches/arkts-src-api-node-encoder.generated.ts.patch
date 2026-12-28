@@ -1,7 +1,7 @@
-# tsrs dynamic ArkTS API and binary AST protocol 10.
+# tsrs dynamic ArkTS API and binary AST protocol 11.
 --- a/src/api/node/encoder.generated.ts
 +++ b/src/api/node/encoder.generated.ts
-@@ -91,7 +91,7 @@
+@@ -91,7 +91,7 @@ export function getNodeCommonData(node: Node): number {
          case SyntaxKind.ImportType:
              return ((node as ImportTypeNode).isTypeOf ? 1 : 0) << 24;
          case SyntaxKind.ImportClause:

@@ -30,6 +30,9 @@ fn parse_tristate(value: &CompilerOptionsValue) -> Tristate {
 }
 
 fn parse_string_array(value: &CompilerOptionsValue) -> Option<Vec<String>> {
+    if let CompilerOptionsValue::StringArray(arr) = value {
+        return Some(arr.clone());
+    }
     if let CompilerOptionsValue::Array(arr) = value {
         let mut result = Vec::with_capacity(arr.len());
         result.extend(arr.iter().filter_map(|v| {
@@ -43,6 +46,8 @@ fn parse_string_array(value: &CompilerOptionsValue) -> Option<Vec<String>> {
 fn parse_string_map(
     value: &CompilerOptionsValue,
 ) -> Option<OrderedMap<String, Option<Vec<String>>>> {
+    // Go's typed `*OrderedMap[string, []string]` case: a typed `paths` value (`ToOptionsValue`) is an `Object` of
+    // `StringArray`s here, which `parse_string_array` returns as they are.
     if let CompilerOptionsValue::Object(m) = value {
         let mut result = OrderedMap::with_capacity_and_hasher(m.len(), rustc_hash::FxBuildHasher);
         result.extend(m.iter().map(|(k, v)| (k.clone(), parse_string_array(v))));
@@ -153,11 +158,16 @@ pub(crate) fn parse_content_mapper(
                 &[&"contentMapper.extensions", &"string[]"],
             ));
         }
-    } else {
-        errors.push(new_compiler_diagnostic(
-            &diagnostics::COMPILER_OPTION_0_REQUIRES_A_VALUE_OF_TYPE_1,
-            &[&"contentMapper.extensions", &"string[]"],
-        ));
+    }
+    if let Some(include) = v.get("include") {
+        if let Some(strs) = parse_string_array_strict(include) {
+            mapper.definition.include = Some(strs);
+        } else {
+            errors.push(new_compiler_diagnostic(
+                &diagnostics::COMPILER_OPTION_0_REQUIRES_A_VALUE_OF_TYPE_1,
+                &[&"contentMapper.include", &"string[]"],
+            ));
+        }
     }
     if let Some(output_extensions) = v.get("outputExtensions")
         && !matches!(output_extensions, CompilerOptionsValue::Null)
@@ -360,15 +370,15 @@ pub fn parse_compiler_options_worker(
         "maxFlowDepth" => {
             all_options.max_flow_depth =
                 serde_json::from_str(&crate::tsconfigparsing::stringify_json(value))
-                    .unwrap_or_default()
+                    .unwrap_or_default();
         }
         "compileSdkVersion" => {
             all_options.compile_sdk_version =
                 serde_json::from_str(&crate::tsconfigparsing::stringify_json(value))
-                    .unwrap_or_default()
+                    .unwrap_or_default();
         }
         "noTransformedKitInParser" => {
-            all_options.no_transformed_kit_in_parser = parse_tristate(value)
+            all_options.no_transformed_kit_in_parser = parse_tristate(value);
         }
         "tsImportSoCheck" => all_options.ts_import_so_check = parse_tristate(value),
         "needDoArkTsLinter" => all_options.need_do_ark_ts_linter = parse_tristate(value),
@@ -377,44 +387,44 @@ pub fn parse_compiler_options_worker(
         "emitNodeModulesFiles" => all_options.emit_node_modules_files = parse_tristate(value),
         "skipTscOhModuleCheck" => all_options.skip_tsc_oh_module_check = parse_tristate(value),
         "skipArkTSStaticBlocksCheck" => {
-            all_options.skip_ark_ts_static_blocks_check = parse_tristate(value)
+            all_options.skip_ark_ts_static_blocks_check = parse_tristate(value);
         }
         "skipPathsInKeyForCompilationSettings" => {
-            all_options.skip_paths_in_key_for_compilation_settings = parse_tristate(value)
+            all_options.skip_paths_in_key_for_compilation_settings = parse_tristate(value);
         }
         "skipBaseUrlInKeyForCompilationSettings" => {
-            all_options.skip_base_url_in_key_for_compilation_settings = parse_tristate(value)
+            all_options.skip_base_url_in_key_for_compilation_settings = parse_tristate(value);
         }
         "compatibleSdkVersion" => {
             all_options.compatible_sdk_version =
                 serde_json::from_str(&crate::tsconfigparsing::stringify_json(value))
-                    .unwrap_or_default()
+                    .unwrap_or_default();
         }
         "compatibleSdkVersionStage" => {
-            all_options.compatible_sdk_version_stage = parse_string(value)
+            all_options.compatible_sdk_version_stage = parse_string(value);
         }
         "skipOhModulesLint" => all_options.skip_oh_modules_lint = parse_tristate(value),
         "enableStrictCheckOHModule" => {
-            all_options.enable_strict_check_oh_module = parse_tristate(value)
+            all_options.enable_strict_check_oh_module = parse_tristate(value);
         }
         "disableStrictCheckPaths" => {
-            all_options.disable_strict_check_paths = parse_string_array(value)
+            all_options.disable_strict_check_paths = parse_string_array(value);
         }
         "disableSendableCheckRules" => {
-            all_options.disable_sendable_check_rules = parse_string_array(value)
+            all_options.disable_sendable_check_rules = parse_string_array(value);
         }
         "mixCompile" => all_options.mix_compile = parse_tristate(value),
         "strictCheckerOnly" => all_options.strict_checker_only = parse_tristate(value),
         "ohRuntimeOS" => all_options.oh_runtime_os = parse_string(value),
         "ohOriginCompatibleSdkVersion" => {
-            all_options.oh_origin_compatible_sdk_version = parse_string(value)
+            all_options.oh_origin_compatible_sdk_version = parse_string(value);
         }
         "ohProjectRootPath" => all_options.oh_project_root_path = parse_string(value),
         "ohModulePath" => all_options.oh_module_path = parse_string(value),
         "ohAllModulePaths" => all_options.oh_all_module_paths = parse_string_array(value),
         "ohGlobalModulePaths" => all_options.oh_global_module_paths = parse_string_array(value),
         "ohArkUIDeclarationDirs" => {
-            all_options.oh_ark_ui_declaration_dirs = parse_string_array(value)
+            all_options.oh_ark_ui_declaration_dirs = parse_string_array(value);
         }
         "ohRequestPermissions" => all_options.oh_request_permissions = parse_string_array(value),
         "ohSyscapIntersection" => all_options.oh_syscap_intersection = parse_string_array(value),
@@ -423,7 +433,7 @@ pub fn parse_compiler_options_worker(
         "ohCardEntryFiles" => all_options.oh_card_entry_files = parse_string_array(value),
         "ohCrossplatform" => all_options.oh_crossplatform = parse_tristate(value),
         "ohIgnoreCrossplatformCheck" => {
-            all_options.oh_ignore_crossplatform_check = parse_tristate(value)
+            all_options.oh_ignore_crossplatform_check = parse_tristate(value);
         }
         "ohCompileMode" => all_options.oh_compile_mode = parse_string(value),
         "ohBundleType" => all_options.oh_bundle_type = parse_string(value),
@@ -431,17 +441,17 @@ pub fn parse_compiler_options_worker(
         "ohSdkCheckPlugins" => {
             all_options.oh_sdk_check_plugins =
                 serde_json::from_str(&crate::tsconfigparsing::stringify_json(value))
-                    .unwrap_or_default()
+                    .unwrap_or_default();
         }
         "ohSdkClassCheckPlugins" => {
             all_options.oh_sdk_class_check_plugins =
                 serde_json::from_str(&crate::tsconfigparsing::stringify_json(value))
-                    .unwrap_or_default()
+                    .unwrap_or_default();
         }
         "ohSdkPluginProjectConfig" => {
             all_options.oh_sdk_plugin_project_config =
                 serde_json::from_str(&crate::tsconfigparsing::stringify_json(value))
-                    .unwrap_or_default()
+                    .unwrap_or_default();
         }
         "ets" => {
             if let Ok(ets) = crate::arkts::parse_ets(value) {
@@ -454,7 +464,7 @@ pub fn parse_compiler_options_worker(
         "ohSdkConfigs" => {
             all_options.oh_sdk_configs =
                 serde_json::from_str(&crate::tsconfigparsing::stringify_json(value))
-                    .unwrap_or_default()
+                    .unwrap_or_default();
         }
         "ohSystemModules" => all_options.oh_system_modules = parse_string_array(value),
         "ohSdkConfigPrefixes" => all_options.oh_sdk_config_prefixes = parse_string_array(value),
@@ -623,6 +633,9 @@ pub fn parse_compiler_options_worker(
         "rootDir" => all_options.root_dir = parse_string(value),
         "rootDirs" => all_options.root_dirs = parse_string_array(value),
         "removeComments" => all_options.remove_comments = parse_tristate(value),
+        "disableDynamicImportExtensionRewriting" => {
+            all_options.disable_dynamic_import_extension_rewriting = parse_tristate(value);
+        }
         "stableTypeOrdering" => all_options.stable_type_ordering = parse_tristate(value),
         "strict" => all_options.strict = parse_tristate(value),
         "strictBindCallApply" => all_options.strict_bind_call_apply = parse_tristate(value),
@@ -947,6 +960,7 @@ macro_rules! for_each_compiler_options_field {
             resolve_package_json_exports: "resolvePackageJsonExports",
             resolve_package_json_imports: "resolvePackageJsonImports",
             remove_comments: "removeComments",
+            disable_dynamic_import_extension_rewriting: "disableDynamicImportExtensionRewriting",
             rewrite_relative_import_extensions: "rewriteRelativeImportExtensions",
             react_namespace: "reactNamespace",
             root_dir: "rootDir",

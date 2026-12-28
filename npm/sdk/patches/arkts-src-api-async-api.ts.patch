@@ -1,9 +1,9 @@
-# tsrs dynamic ArkTS API and binary AST protocol 10.
+# tsrs dynamic ArkTS API and binary AST protocol 11.
 --- a/src/api/async/api.ts
 +++ b/src/api/async/api.ts
-@@ -68,6 +68,11 @@
- } from "../path.ts";
- import { prepareCompilerOptions } from "../prepareCompilerOptions.generated.ts";
+@@ -85,6 +85,11 @@ import {
+     type PrintNodeOptions,
+ } from "../printer.ts";
  import type {
 +    AnnotationInfoResponse,
 +    AnnotationTransformInfoResponse,
@@ -13,15 +13,15 @@
      BuildResponse,
      CleanBuildResponse,
      CompactSymbolReference,
-@@ -96,6 +101,7 @@
-     ParsedCommandLine,
+@@ -115,6 +120,7 @@ import type {
+     ProgramStatisticsResponse,
      ProjectId,
      ProjectReference,
 +    ProgramSourceGraphResponse,
      ProjectResponse,
      ProtocolSymbolResponse,
      RawCompilerOptions,
-@@ -1993,6 +1999,42 @@
+@@ -2190,6 +2196,42 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
          return data ?? [];
      }
  
@@ -31,7 +31,7 @@
 +            : [file];
 +        const data = await this.client.apiRequest("getArkTSLinterDiagnostics", {
 +            snapshot: this.snapshotId,
-+            project: this.project.id,
++            project: this.project.handle,
 +            files,
 +        });
 +        return data ?? [];
@@ -40,27 +40,37 @@
 +    async getArkTSBuildDiagnostics(): Promise<ArkTSBuildDiagnosticsResponse> {
 +        const data = await this.client.apiRequest("getArkTSBuildDiagnostics", {
 +            snapshot: this.snapshotId,
-+            project: this.project.id,
++            project: this.project.handle,
 +        });
 +        return data;
 +    }
 +
 +    async getProgramSourceGraph(): Promise<ProgramSourceGraphResponse> {
-+        return this.client.apiRequest("getProgramSourceGraph", { snapshot: this.snapshotId, project: this.project.id });
++        return this.client.apiRequest("getProgramSourceGraph", { snapshot: this.snapshotId, project: this.project.handle });
 +    }
 +
 +    async getAnnotationInfo(location: string): Promise<AnnotationInfoResponse | null> {
-+        return this.client.apiRequest("getAnnotationInfo", { snapshot: this.snapshotId, project: this.project.id, location });
++        return this.client.apiRequest("getAnnotationInfo", { snapshot: this.snapshotId, project: this.project.handle, location: annotationRequestHandle(location) });
 +    }
 +
 +    async getAnnotationTransformInfos(files: readonly DocumentIdentifier[]): Promise<AnnotationTransformInfoResponse[]> {
-+        return this.client.apiRequest("getAnnotationTransformInfos", { snapshot: this.snapshotId, project: this.project.id, files });
++        return this.client.apiRequest("getAnnotationTransformInfos", { snapshot: this.snapshotId, project: this.project.handle, files });
 +    }
 +
 +    async getArkTSTransformTypeFacts(queries: readonly ArkTSTransformTypeFactsFileQuery[] = [], sdkApiUseFiles: readonly DocumentIdentifier[] = []): Promise<ArkTSTransformTypeFactsResponse[]> {
-+        return this.client.apiRequest("getArkTSTransformTypeFacts", { snapshot: this.snapshotId, project: this.project.id, queries, sdkApiUseFiles });
++        return this.client.apiRequest("getArkTSTransformTypeFacts", { snapshot: this.snapshotId, project: this.project.handle, queries, sdkApiUseFiles });
 +    }
 +
      /**
       * Get semantic (type-check) diagnostics for specific files or all files.
       * @param file - Optional file(s) to get diagnostics for. If omitted, returns diagnostics for all files.
+@@ -4566,3 +4608,9 @@ export class Signature {
+         return (this.flags & SignatureFlags.Abstract) !== 0;
+     }
+ }
++
++function annotationRequestHandle(location: string): string {
++    if (/^\d+\.#[1-9]\d*$/.test(location)) return location;
++    const { index, sourceFileId } = parseNodeHandleFromCompiler(location);
++    return `${index}.#${sourceFileId}`;
++}

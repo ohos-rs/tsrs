@@ -97,7 +97,7 @@ impl Compiler {
                     .map(|p| tspath::get_normalized_absolute_path(p, session.current_directory()))
                     .collect(),
                 compiler_options: Some(P::new(options)),
-                project_references: Vec::new(),
+                project_references: None,
                 config_file_parsing_diagnostics: Vec::new(),
                 module_resolver_factory: None,
                 module_resolver_id: 0,

@@ -1,6 +1,7 @@
 pub mod affinity;
 mod checker_program;
 pub mod checkerpool;
+mod contentmapperproject;
 pub mod diagnosticwriter;
 mod emithost;
 mod emitter;
@@ -28,6 +29,7 @@ pub use checkerpool::{
     parse_memory_size, set_checker_assignment_from_cli, set_checker_cost_cache_from_cli,
     set_max_memory_from_cli, use_go_default_checker_count,
 };
+pub use contentmapperproject::new_content_mapper_projects;
 pub use emitter::EmitOnly;
 pub use file_include::FileIncludeReason;
 pub use fileloader::{
@@ -43,9 +45,9 @@ pub use host::{
     new_compiler_host,
 };
 pub use program::{
-    CreateCheckerPool, CreateModuleResolver, Program, ProgramConfig, ProgramOptions,
-    SharedProgramData, filter_no_emit_semantic_diagnostics, free_program, free_unshared_program,
-    get_diagnostics_of_any_program, new_program, shared_program_data,
+    AssignCheckers, CreateCheckerPool, CreateModuleResolver, Program, ProgramConfig,
+    ProgramOptions, SharedProgramData, filter_no_emit_semantic_diagnostics, free_program,
+    free_unshared_program, get_diagnostics_of_any_program, new_program, shared_program_data,
     sort_and_deduplicate_diagnostics, worker_pool,
 };
 pub use program_emit::{
@@ -57,6 +59,3 @@ pub use programregions::ProgramRegions;
 pub use tsrs_checker::sitecount::dump as dump_site_counts;
 
 pub use program::{ArkTsBuildDiagnostics, ArkTsDiagnosticKeys, ArkTsNormalDiagnostics};
-
-#[cfg(test)]
-mod kitimports_test;

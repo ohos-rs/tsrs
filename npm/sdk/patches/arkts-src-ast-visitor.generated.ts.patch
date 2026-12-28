@@ -1,7 +1,7 @@
-# tsrs dynamic ArkTS API and binary AST protocol 10.
+# tsrs dynamic ArkTS API and binary AST protocol 11.
 --- a/src/ast/visitor.generated.ts
 +++ b/src/ast/visitor.generated.ts
-@@ -903,7 +903,8 @@
+@@ -914,7 +914,8 @@ const visitEachChildTable: Record<number, VisitEachChildFunction> = {
          const _questionDotToken = visitNode(node.questionDotToken, visitor, isQuestionDotToken);
          const _typeArguments = visitNodes(node.typeArguments, visitor);
          const _arguments = visitNodes(node.arguments, visitor);

@@ -46,6 +46,8 @@ pub struct Diagnostic {
     message_text: OwnedCell<&'static str>,
     message_key: Key,
     message_args: Vec<String>,
+    // The catalog uses argument slots 0 through 4. Only cooked JS values need marking.
+    js_arg_mask: OwnedCell<u8>,
     message_chain: OwnedCell<&'static [P<Diagnostic>]>,
     related_information: OwnedCell<&'static [P<Diagnostic>]>,
     reports_unnecessary: bool,
@@ -134,12 +136,16 @@ impl Diagnostic {
         self.skipped_on_no_emit.set(true);
     }
     pub fn set_repopulate_info(&self, info: RepopulateDiagnosticInfo) {
+        // A later incremental build can read this record after the checker's scratch region is gone.
+        let _outer = tsrs_core::arena::escape_for_diagnostic();
         self.repopulate_info.set(Some(tsrs_core::alloc(info)));
     }
 }
 
 // Go's chaining setters return the *Diagnostic; `P` is a foreign type, so they live on an extension trait.
 pub trait DiagnosticExt {
+    /// Mark cooked JS arguments before localization or build info serialization.
+    fn set_js_message_args(self, indices: &[usize]) -> P<Diagnostic>;
     fn set_external_data(self, source: &str, message_text: &str) -> P<Diagnostic>;
     fn set_message_chain(self, message_chain: &[P<Diagnostic>]) -> P<Diagnostic>;
     fn add_message_chain(self, message_chain: impl Into<Option<P<Diagnostic>>>) -> P<Diagnostic>;
@@ -153,6 +159,16 @@ pub trait DiagnosticExt {
 }
 
 impl DiagnosticExt for P<Diagnostic> {
+    fn set_js_message_args(self, indices: &[usize]) -> P<Diagnostic> {
+        let mut mask = 0;
+        for &index in indices {
+            assert!(index < self.message_args.len() && index < u8::BITS as usize);
+            mask |= 1 << index;
+        }
+        self.js_arg_mask.set(mask);
+        self
+    }
+
     fn set_external_data(self, source: &str, message_text: &str) -> P<Diagnostic> {
         // Diagnostics outlive a scratch region (one file's emit) they are reported in.
         let _outer = tsrs_core::arena::escape_for_diagnostic();
@@ -213,6 +229,7 @@ impl DiagnosticExt for P<Diagnostic> {
             message_text: OwnedCell::new(self.message_text.get()),
             message_key: self.message_key,
             message_args: self.message_args.clone(),
+            js_arg_mask: OwnedCell::new(self.js_arg_mask.get()),
             message_chain: OwnedCell::new(self.message_chain.get()),
             related_information: OwnedCell::new(self.related_information.get()),
             reports_unnecessary: self.reports_unnecessary,
@@ -241,6 +258,7 @@ impl DiagnosticExt for P<Diagnostic> {
             message_text: OwnedCell::new(alloc_str(self.message_text.get())),
             message_key: self.message_key,
             message_args: self.message_args.clone(),
+            js_arg_mask: OwnedCell::new(self.js_arg_mask.get()),
             message_chain: OwnedCell::new(alloc_slice(&message_chain)),
             related_information: OwnedCell::new(alloc_slice(&related_information)),
             reports_unnecessary: self.reports_unnecessary,
@@ -312,6 +330,7 @@ pub fn detach_diagnostic_source_files(
         message_text: OwnedCell::new(alloc_str(diagnostic.message_text())),
         message_key: diagnostic.message_key(),
         message_args: diagnostic.message_args().to_vec(),
+        js_arg_mask: OwnedCell::new(diagnostic.js_arg_mask.get()),
         message_chain: OwnedCell::new(alloc_slice(&message_chain)),
         related_information: OwnedCell::new(alloc_slice(&related_information)),
         reports_unnecessary: diagnostic.reports_unnecessary(),
@@ -333,29 +352,49 @@ impl Diagnostic {
         diagnostics::localize(self.message, self.message_key, &self.display_message_args())
     }
 
+    // Raw text and arguments read back from JSON must never be interpreted as cooked values.
+    fn map_js_args(&self, render: fn(&str) -> Cow<'_, str>) -> Cow<'_, [String]> {
+        let mut args = Cow::Borrowed(self.message_args.as_slice());
+        let mut mask = self.js_arg_mask.get();
+        while mask != 0 {
+            let index = mask.trailing_zeros() as usize;
+            mask &= mask - 1;
+            if let Cow::Owned(text) = render(&self.message_args[index]) {
+                args.to_mut()[index] = text;
+            }
+        }
+        args
+    }
+
+    /// Go JSON replaces each invalid byte, while localization replaces a run once.
+    pub fn serialized_message_args(&self) -> Vec<String> {
+        self.map_js_args(tsrs_core::stringutil::js_string_for_json).into_owned()
+    }
+
     // displayMessageArgs substitutes the original text for a complete alias span when a diagnostic argument
     // exactly matches the virtual alias. Stored arguments remain unchanged for code fixes and serialization.
     // diagnostic.go:134
     fn display_message_args(&self) -> Cow<'_, [String]> {
+        let mut args = self.map_js_args(tsrs_core::stringutil::js_string_for_display);
         let Some(file) = self.file.get() else {
-            return Cow::Borrowed(&self.message_args);
+            return args;
         };
         if !self.source.get().is_empty() {
-            return Cow::Borrowed(&self.message_args);
+            return args;
         }
         let Some(loc) = self.loc.get() else {
-            return Cow::Borrowed(&self.message_args);
+            return args;
         };
         let Some(segment) = tsrs_spanmap::alias_for_virtual_span(file.span_map().as_deref(), loc)
         else {
-            return Cow::Borrowed(&self.message_args);
+            return args;
         };
         let virtual_text = file.text();
         let original_text = file.original_text();
         if segment.virtual_end > virtual_text.len() as u32
             || segment.original_end > original_text.len() as u32
         {
-            return Cow::Borrowed(&self.message_args);
+            return args;
         }
         // Go slices at byte offsets, which need not fall on character boundaries (the original name is then
         // converted lossily).
@@ -363,18 +402,12 @@ impl Diagnostic {
             &virtual_text.as_bytes()[segment.virtual_start as usize..segment.virtual_end as usize];
         let original_name = &original_text.as_bytes()
             [segment.original_start as usize..segment.original_end as usize];
-        let mut result: Option<Vec<String>> = None;
-        for (i, arg) in self.message_args.iter().enumerate() {
-            if arg.as_bytes() != virtual_name {
-                continue;
+        for i in 0..args.len() {
+            if args[i].as_bytes() == virtual_name {
+                args.to_mut()[i] = tsrs_core::utf8::from_utf8_lossy(original_name).into_owned();
             }
-            let result = result.get_or_insert_with(|| self.message_args.clone());
-            result[i] = tsrs_core::utf8::from_utf8_lossy(original_name).into_owned();
         }
-        match result {
-            Some(result) => Cow::Owned(result),
-            None => Cow::Borrowed(&self.message_args),
-        }
+        args
     }
 }
 
@@ -409,6 +442,7 @@ pub fn new_diagnostic(
         message_text: OwnedCell::new(""),
         message_key: message.key(),
         message_args: diagnostics::stringify_args(args),
+        js_arg_mask: OwnedCell::new(0),
         message_chain: OwnedCell::new(&[]),
         related_information: OwnedCell::new(&[]),
         reports_unnecessary: message.reports_unnecessary(),
@@ -445,6 +479,7 @@ pub fn new_diagnostic_from_serialized(
         message_text: OwnedCell::new(""),
         message_key,
         message_args,
+        js_arg_mask: OwnedCell::new(0),
         message_chain: OwnedCell::new(alloc_slice(message_chain)),
         related_information: OwnedCell::new(alloc_slice(related_information)),
         reports_unnecessary,
@@ -505,6 +540,7 @@ pub fn new_external_diagnostic(
         message_text: OwnedCell::new(alloc_str(message_text)),
         message_key: Key::default(),
         message_args: Vec::new(),
+        js_arg_mask: OwnedCell::new(0),
         message_chain: OwnedCell::new(&[]),
         related_information: OwnedCell::new(&[]),
         reports_unnecessary: false,
@@ -523,6 +559,7 @@ pub struct DiagnosticsCollection {
     file_diagnostics_sorted: FxHashSet<Path>,
     non_file_diagnostics: Vec<P<Diagnostic>>,
     non_file_diagnostics_sorted: bool,
+    unreported_outside_piece: FxHashSet<P<Diagnostic>>,
     diagnostic_index: FxHashMap<DiagnosticLocationKey, P<Diagnostic>>,
     diagnostic_collisions: FxHashMap<DiagnosticLocationKey, Vec<P<Diagnostic>>>,
 }
@@ -531,6 +568,28 @@ impl DiagnosticsCollection {
     /// The number of distinct diagnostics added so far.
     pub fn count(&self) -> usize {
         self.count
+    }
+
+    /// Cached reports inside these statements belong to the piece even if the checker skips their checks.
+    /// Keep earlier reports elsewhere in the file only if checking the piece reports them again.
+    pub fn begin_file_piece(&mut self, file: P<SourceFile>, span: Option<TextRange>) {
+        self.unreported_outside_piece = self
+            .file_diagnostics
+            .get(file.path())
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|d| !span.is_some_and(|s| d.loc().is_some_and(|loc| loc.contained_by(s))))
+            .collect();
+    }
+
+    pub fn finish_file_piece(&mut self, file: P<SourceFile>) -> Vec<P<Diagnostic>> {
+        let excluded = std::mem::take(&mut self.unreported_outside_piece);
+        let mut diagnostics = self.get_diagnostics_for_file(file);
+        if !excluded.is_empty() {
+            diagnostics.retain(|d| !excluded.contains(d));
+        }
+        diagnostics
     }
 
     pub fn add(&mut self, diagnostic: P<Diagnostic>) -> P<Diagnostic> {
@@ -542,12 +601,14 @@ impl DiagnosticsCollection {
             Entry::Occupied(e) => {
                 let existing = *e.get();
                 if equal_diagnostics(existing, diagnostic) {
+                    self.unreported_outside_piece.remove(&existing);
                     return existing;
                 }
                 let collisions = self.diagnostic_collisions.entry(e.key().clone()).or_default();
                 if let Some(result) = collisions.iter().find_map(|&collision| {
                     if equal_diagnostics(collision, diagnostic) { Some(collision) } else { None }
                 }) {
+                    self.unreported_outside_piece.remove(&result);
                     return result;
                 }
                 collisions.push(diagnostic);
@@ -852,6 +913,7 @@ pub fn new_diagnostic_from_text(
         message_text: OwnedCell::new(alloc_str(message_text)),
         message_key: Key::default(),
         message_args: Vec::new(),
+        js_arg_mask: OwnedCell::new(0),
         message_chain: OwnedCell::new(alloc_slice(message_chain)),
         related_information: OwnedCell::new(alloc_slice(related_information)),
         reports_unnecessary,

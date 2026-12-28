@@ -1,7 +1,7 @@
-# tsrs dynamic ArkTS API and binary AST protocol 10.
+# tsrs dynamic ArkTS API and binary AST protocol 11.
 --- a/src/api/node/node.infrastructure.ts
 +++ b/src/api/node/node.infrastructure.ts
-@@ -7,6 +7,7 @@
+@@ -6,6 +6,7 @@ import {
  export { modifierToFlag } from "../../ast/modifiers.ts";
  import type { TimingCollector } from "../timing.ts";
  import {
@@ -9,7 +9,7 @@
      HEADER_OFFSET_HASH_HI0,
      HEADER_OFFSET_HASH_HI1,
      HEADER_OFFSET_HASH_LO0,
-@@ -14,6 +15,8 @@
+@@ -13,6 +14,8 @@ import {
      HEADER_OFFSET_PARSE_OPTIONS,
      HEADER_OFFSET_SOURCE_FILE_ID,
      HEADER_OFFSET_SOURCE_FILE_LEASE,
@@ -18,7 +18,7 @@
      NODE_DATA_TYPE_CHILDREN,
      NODE_DATA_TYPE_EXTENDED,
      NODE_DATA_TYPE_STRING,
-@@ -23,6 +26,7 @@
+@@ -22,6 +25,7 @@ import {
      NODE_OFFSET_NEXT,
      NODE_OFFSET_PARENT,
      NODE_OFFSET_POS,
@@ -26,15 +26,15 @@
  } from "./protocol.ts";
  
  // ═══════════════════════════════════════════════════════════════════════════
-@@ -90,7 +94,18 @@
+@@ -89,7 +93,18 @@ export function readSourceFileHash(data: DataView): string {
   * allowing the client to distinguish files parsed with different options.
   */
  export function readParseOptionsKey(data: DataView): string {
--    return data.getUint32(HEADER_OFFSET_PARSE_OPTIONS, true).toString();
+-    return data.getUint32(HEADER_OFFSET_PARSE_OPTIONS, /*littleEndian*/ true).toString();
 +    return data.getUint32(HEADER_OFFSET_PARSE_OPTIONS, true).toString() + ":" + readEtsOptionsJSON(data);
 +}
 +
-+/** ArkTS parser identity and Kit source ranges carried by protocol 10. */
++/** ArkTS parser identity and Kit source ranges carried by protocol 11. */
 +export function readEtsOptionsJSON(data: DataView): string {
 +    const index = data.getUint32(HEADER_OFFSET_ETS_OPTIONS, true);
 +    if (index === 0xFFFFFFFF) return "";
@@ -46,14 +46,14 @@
  }
  
  export function readSourceFileLease(data: DataView): number {
-@@ -131,6 +146,10 @@
-         this.index = index;
-         this.parent = parent;
+@@ -132,6 +147,10 @@ export class RemoteNodeBase {
          this._byteIndex = byteIndex;
-+    }
-+
-+    get isVirtual(): boolean {
-+        return this.view.getUint32(this._byteIndex + NODE_OFFSET_VIRTUAL, true) !== 0;
      }
  
++    get isVirtual(): boolean {
++        return this.view.getUint32(this._byteIndex + NODE_OFFSET_VIRTUAL, true) !== 0;
++    }
++
      get kind(): SyntaxKind {
+         return this.view.getUint32(this._byteIndex + NODE_OFFSET_KIND, /*littleEndian*/ true);
+     }
