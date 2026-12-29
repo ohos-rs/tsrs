@@ -1,25 +1,26 @@
-# tsrs ArkTS/OpenHarmony compiler options (OhSdk* fields).
+# tsrs dynamic ArkTS API and binary AST protocol 11.
 --- a/src/api/compilerOptions.generated.ts
 +++ b/src/api/compilerOptions.generated.ts
-@@ -7,10 +7,17 @@
- import type { NewLineKind } from "#enums/newLineKind";
- import type { ScriptTarget } from "#enums/scriptTarget";
+@@ -7,11 +7,18 @@ import type { ModuleResolutionKind } from "../../enums/moduleResolutionKind.js";
+ import type { NewLineKind } from "../../enums/newLineKind.js";
+ import type { ScriptTarget } from "../../enums/scriptTarget.js";
  import type {
 +    EtsOptions,
      RootedDirectoryPath,
      RootedFilePath,
      RootedPath,
  } from "../ast/index.ts";
-+
+ 
 +import type {
 +    OhSdkCheckPlugin,
 +    OhSdkClassCheckPlugin,
 +    OhSdkConfig,
 +} from "./proto.generated.ts";
- 
- export { JsxEmit } from "#enums/jsxEmit";
- export { ModuleDetectionKind } from "#enums/moduleDetectionKind";
-@@ -127,6 +134,60 @@
++
+ export { JsxEmit } from "../../enums/jsxEmit.js";
+ export { ModuleDetectionKind } from "../../enums/moduleDetectionKind.js";
+ export { ModuleKind } from "../../enums/moduleKind.js";
+@@ -128,6 +135,60 @@ export interface CompilerOptions {
      // Internal fields
  
      configFilePath?: RootedFilePath | undefined;

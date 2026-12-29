@@ -121,12 +121,7 @@ pub(super) enum Fault {
 impl Fault {
     pub(super) fn attribute(self) -> Option<(i32, Category, &'static str)> {
         Some(match self {
-            Self::LiteralAsPropertyName => (
-                1,
-                Category::Error,
-                "Objects with property names that are not identifiers are not supported (arkts-identifiers-as-prop-names)",
-            ),
-            Self::ComputedPropertyName => (
+            Self::LiteralAsPropertyName | Self::ComputedPropertyName => (
                 1,
                 Category::Error,
                 "Objects with property names that are not identifiers are not supported (arkts-identifiers-as-prop-names)",
@@ -147,12 +142,7 @@ impl Fault {
             Self::VarDeclaration => {
                 (5, Category::Error, "Use \"let\" instead of \"var\" (arkts-no-var)")
             }
-            Self::AnyType => (
-                8,
-                Category::Error,
-                "Use explicit types instead of \"any\", \"unknown\" (arkts-no-any-unknown)",
-            ),
-            Self::UnknownType => (
+            Self::AnyType | Self::UnknownType => (
                 8,
                 Category::Error,
                 "Use explicit types instead of \"any\", \"unknown\" (arkts-no-any-unknown)",
@@ -338,10 +328,7 @@ impl Fault {
                 Category::Error,
                 "Using \"this\" inside stand-alone functions is not supported (arkts-no-standalone-this)",
             ),
-            Self::GeneratorFunction => {
-                (94, Category::Error, "Generator functions are not supported (arkts-no-generators)")
-            }
-            Self::YieldExpression => {
+            Self::GeneratorFunction | Self::YieldExpression => {
                 (94, Category::Error, "Generator functions are not supported (arkts-no-generators)")
             }
             Self::IsOperator => (

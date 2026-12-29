@@ -31,12 +31,12 @@ static OH_AVAILABLE_FORMAT_PATTERN: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 #[derive(Clone, Default)]
-pub(crate) struct OhParsedVersion {
+pub struct OhParsedVersion {
     pub os: String,
     pub version: String,
     pub format_version: String,
 }
-pub(crate) struct OhSdkCheckResult {
+pub struct OhSdkCheckResult {
     pub valid: bool,
     pub message: String,
     pub category: Category,
@@ -184,8 +184,7 @@ impl Checker {
                 return result;
             }
             result.valid = false;
-            result.message =
-                format!("11706014#{}", distribution.map(|d| d.message).unwrap_or_default());
+            result.message = format!("11706014#{}", distribution.map_or_default(|d| d.message));
         }
         result
     }
@@ -273,21 +272,17 @@ impl Checker {
                 self.add_oh_sdk_diagnostic(node, &result);
                 return;
             }
-            if let Some(outer) = self.find_outer_oh_available_version(node.parent().unwrap()) {
-                if !self.oh_available_versions_compatible(&outer, &current) {
-                    self.add_oh_sdk_diagnostic(
-                        node,
-                        &OhSdkCheckResult {
-                            valid: false,
-                            message: OH_AVAILABLE_SCOPE_ERROR.replacen(
-                                "$VERSION",
-                                &outer.version,
-                                1,
-                            ),
-                            category: Category::Warning,
-                        },
-                    );
-                }
+            if let Some(outer) = self.find_outer_oh_available_version(node.parent().unwrap())
+                && !self.oh_available_versions_compatible(&outer, &current)
+            {
+                self.add_oh_sdk_diagnostic(
+                    node,
+                    &OhSdkCheckResult {
+                        valid: false,
+                        message: OH_AVAILABLE_SCOPE_ERROR.replacen("$VERSION", &outer.version, 1),
+                        category: Category::Warning,
+                    },
+                );
             }
             return;
         }
@@ -348,10 +343,10 @@ impl Checker {
         None
     }
 }
-pub(crate) fn parse_decimal(value: &str) -> i32 {
+pub fn parse_decimal(value: &str) -> i32 {
     value.parse().unwrap_or_default()
 }
-pub(crate) fn parse_oh_available_version(raw: &str) -> OhParsedVersion {
+pub fn parse_oh_available_version(raw: &str) -> OhParsedVersion {
     let trimmed = raw.trim();
     let parts: Vec<_> = trimmed.split_whitespace().collect();
     let (os, version) =
@@ -362,7 +357,7 @@ pub(crate) fn parse_oh_available_version(raw: &str) -> OhParsedVersion {
         format_version: format!("{os} {version}"),
     }
 }
-pub(crate) fn compare_oh_point_versions(first: &str, second: &str) -> i32 {
+pub fn compare_oh_point_versions(first: &str, second: &str) -> i32 {
     let parse = |value: &str| {
         let mut result = [0; 3];
         for (i, part) in value.trim().split('.').take(3).enumerate() {
@@ -378,9 +373,9 @@ pub(crate) fn compare_oh_point_versions(first: &str, second: &str) -> i32 {
     }
 }
 
-pub(crate) fn oh_available_format_matches(value: &str) -> bool {
+pub fn oh_available_format_matches(value: &str) -> bool {
     OH_AVAILABLE_FORMAT_PATTERN.is_match(value)
 }
-pub(crate) fn oh_msf_captures(value: &str) -> Option<i32> {
+pub fn oh_msf_captures(value: &str) -> Option<i32> {
     OH_MSF_PATTERN.captures(value).map(|m| parse_decimal(&m[1]))
 }

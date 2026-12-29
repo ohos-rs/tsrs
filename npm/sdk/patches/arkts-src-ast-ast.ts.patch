@@ -1,15 +1,15 @@
-# tsrs dynamic ArkTS API and binary AST protocol 10.
+# tsrs dynamic ArkTS API and binary AST protocol 11.
 --- a/src/ast/ast.ts
 +++ b/src/ast/ast.ts
-@@ -138,6 +138,7 @@
+@@ -262,6 +262,7 @@ export interface NodeArray<T extends Node> extends ReadonlyArray<T>, ReadonlyTex
  export interface Node extends ReadonlyTextRange {
      readonly kind: SyntaxKind;
      readonly flags: NodeFlags;
 +    readonly isVirtual?: boolean;
      readonly parent: Node;
-     readonly jsDoc?: readonly Node[] | undefined;
+     readonly jsDoc?: readonly JSDoc[] | undefined;
      childrenIter<TNext = void>(): Generator<Node, TNext | undefined, TNext>;
-@@ -199,6 +200,7 @@
+@@ -325,6 +326,7 @@ export interface SourceFile extends Node {
      readonly path: PathKey;
      readonly languageVariant: LanguageVariant;
      readonly scriptKind: ScriptKind;
@@ -17,7 +17,7 @@
      readonly isDeclarationFile: boolean;
      readonly referencedFiles: readonly FileReference[];
      readonly typeReferenceDirectives: readonly FileReference[];
-@@ -279,4 +281,37 @@
+@@ -406,3 +408,36 @@ export type HasExpression =
  export interface ObjectAssignmentInitializer extends ShorthandPropertyAssignment {
      readonly objectAssignmentInitializer: Expression;
  }
@@ -54,4 +54,3 @@
 +    /** UTF-16 offsets in SourceFile.text, as with other Node API ranges. */
 +    markedKitImportRanges: readonly (readonly [number, number])[];
 +}
- 

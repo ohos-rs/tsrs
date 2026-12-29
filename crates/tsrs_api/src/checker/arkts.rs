@@ -151,7 +151,7 @@ impl Setup<'_> {
     }
 }
 
-pub(crate) fn get_annotation_info(host: &dyn CheckerHost, p: &Params) -> CheckerResult<Value> {
+pub fn get_annotation_info(host: &dyn CheckerHost, p: &Params) -> CheckerResult<Value> {
     let mut setup = Setup::new(host, p.u64("snapshot")?, p.project()?)?;
     let node = setup.resolve_node(p.string("location")?)?;
     match setup.c().get_annotation_info(node) {
@@ -160,14 +160,13 @@ pub(crate) fn get_annotation_info(host: &dyn CheckerHost, p: &Params) -> Checker
     }
 }
 
-pub(crate) fn get_annotation_transform_infos(
-    host: &dyn CheckerHost,
-    p: &Params,
-) -> CheckerResult<Value> {
+pub fn get_annotation_transform_infos(host: &dyn CheckerHost, p: &Params) -> CheckerResult<Value> {
     let mut setup = Setup::new(host, p.u64("snapshot")?, p.project()?)?;
     let mut result = Vec::new();
     for name in p.documents("files")? {
-        if let Some(file) = setup.program.get_source_file(&name.to_file_name()) {
+        if let Some(file) =
+            setup.program.get_source_file(&name.to_file_name(setup.program.get_current_directory()))
+        {
             result.push(setup.annotation_transform_info(file)?);
         }
     }
@@ -187,8 +186,10 @@ fn identity_response(t: &ResolvedTypeIdentity) -> Value {
         .build()
 }
 
-pub(crate) fn get_transform_type_facts(host: &dyn CheckerHost, p: &Params) -> CheckerResult<Value> {
+pub fn get_transform_type_facts(host: &dyn CheckerHost, p: &Params) -> CheckerResult<Value> {
     let sd = SnapshotCtx::new(host, p.u64("snapshot")?, p.project()?)?;
+    let program = sd.program()?;
+    let cwd = program.get_current_directory();
     let mut queries = Vec::new();
     for query in p.array("queries")? {
         let query = Params::new(query, "ArkTSTransformTypeFactsFileQuery")?;
@@ -203,19 +204,16 @@ pub(crate) fn get_transform_type_facts(host: &dyn CheckerHost, p: &Params) -> Ch
                 .collect()
         };
         queries.push(ArktsTransformTypeQuery {
-            file: query.document("file")?.to_file_name().into(),
+            file: query.document("file")?.to_file_name(cwd).into(),
             properties: ranges("properties")?,
             builder_accesses: ranges("builderAccesses")?,
             member_accesses: ranges("memberAccesses")?,
         });
     }
-    let sdk_files: Vec<_> = p
-        .documents("sdkApiUseFiles")?
-        .iter()
-        .map(super::params::DocumentIdentifier::to_file_name)
-        .collect();
+    let sdk_files: Vec<_> =
+        p.documents("sdkApiUseFiles")?.iter().map(|d| d.to_file_name(cwd)).collect();
     let facts = crate::embedded::queries::transform_type_facts(
-        sd.program()?,
+        program,
         &queries,
         &sdk_files,
         &host.context(),

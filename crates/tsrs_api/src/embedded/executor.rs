@@ -50,10 +50,10 @@ impl Executor {
 impl Drop for Executor {
     fn drop(&mut self) {
         self.sender.get_mut().unwrap().take();
-        if let Some(worker) = self.worker.take() {
-            if worker.thread().id() != thread::current().id() {
-                let _ = worker.join();
-            }
+        if let Some(worker) = self.worker.take()
+            && worker.thread().id() != thread::current().id()
+        {
+            let _ = worker.join();
         }
     }
 }

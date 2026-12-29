@@ -1,6 +1,6 @@
 [package]
 name = "tsrs_cli"
-version = "7.1.0-beta.tsrs2"
+version = "7.1.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -27,6 +27,15 @@ tsrs_contentmapper.workspace = true
 tsrs_lint.workspace = true
 mimalloc-safe.workspace = true
 libc.workspace = true
+
+[dev-dependencies]
+tsrs_incremental.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+
+[target.'cfg(unix)'.dev-dependencies]
+rustix.workspace = true
 
 [features]
 noembed = ["tsrs_vfs/noembed"]

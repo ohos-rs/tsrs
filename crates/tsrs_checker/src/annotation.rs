@@ -1,7 +1,7 @@
 use crate::*;
 use tsrs_core::{ScriptKind, tspath};
 
-pub(crate) fn is_annotation_symbol(symbol: Option<P<Symbol>>) -> bool {
+pub fn is_annotation_symbol(symbol: Option<P<Symbol>>) -> bool {
     symbol.is_some_and(|s| s.flags().intersects(SymbolFlags::Annotation))
 }
 
@@ -61,14 +61,12 @@ impl Checker {
                 }
                 if let Some(symbol) =
                     self.resolve_entity_name(value, SymbolFlags::Value, true, false, None)
+                    && symbol.flags().intersects(SymbolFlags::EnumMember)
+                    && ast::is_enum_const(symbol.value_declaration().unwrap().parent().unwrap())
+                    && self.get_constant_value(symbol.value_declaration().unwrap())
+                        == Some(LiteralValue::String("source"))
                 {
-                    if symbol.flags().intersects(SymbolFlags::EnumMember)
-                        && ast::is_enum_const(symbol.value_declaration().unwrap().parent().unwrap())
-                        && self.get_constant_value(symbol.value_declaration().unwrap())
-                            == Some(LiteralValue::String("source"))
-                    {
-                        return true;
-                    }
+                    return true;
                 }
             }
         }
@@ -310,14 +308,14 @@ impl Checker {
             let type_name = self.type_to_string_exported(t);
             self.error(Some(node), &diagnostics::A_TYPE_OF_ANNOTATION_PROPERTY_HAVE_TO_BE_NUMBER_BOOLEAN_STRING_CONST_ENUMERATION_TYPES_OR_ARRAY_OF_ABOVE_TYPES_GOT_COLON_0, &[&type_name]);
         }
-        if let Some(init) = node.initializer() {
-            if self.evaluate_annotation_constant(init, &mut FxHashSet::default()).is_none() {
-                self.error(
+        if let Some(init) = node.initializer()
+            && self.evaluate_annotation_constant(init, &mut FxHashSet::default()).is_none()
+        {
+            self.error(
                     Some(node),
                     &diagnostics::DEFAULT_VALUE_OF_ANNOTATION_PROPERTY_CAN_BE_A_CONSTANT_EXPRESSION_GOT_COLON_0,
                     &[&tsrs_scanner::get_text_of_node(init)],
                 );
-            }
         }
     }
 
@@ -458,10 +456,10 @@ impl Checker {
             Kind::PrefixUnaryExpression => {
                 let expr = node.as_prefix_unary_expression();
                 let value = self.evaluate_annotation_constant(expr.operand(), active)?;
-                if expr.operator() == Kind::ExclamationToken {
-                    if let Scalar(value) = value {
-                        return Some(Scalar(Boolean(!evaluator::is_truthy(value))));
-                    }
+                if expr.operator() == Kind::ExclamationToken
+                    && let Scalar(value) = value
+                {
+                    return Some(Scalar(Boolean(!evaluator::is_truthy(value))));
                 }
                 if let Scalar(Number(n)) = value {
                     return match expr.operator() {

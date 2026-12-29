@@ -43,7 +43,7 @@ pub struct OhSdkUseFact {
     pub function: String,
 }
 #[derive(Default)]
-pub(crate) struct OhSdkState {
+pub struct OhSdkState {
     pub enabled: bool,
     uses: FxHashMap<String, std::collections::BTreeMap<String, OhSdkUseFact>>,
     files: FxHashMap<ast::NodeId, OhSdkFileFacts>,
@@ -67,7 +67,14 @@ struct PendingSyscapBatch {
 // enlarging the program does not enlarge this window.
 const MAX_IN_FLIGHT_SYSCAP_BATCHES: usize = 2;
 impl OhSdkState {
-    fn file_facts(&mut self, file: P<SourceFile>, options: &CompilerOptions) -> &OhSdkFileFacts {
+    pub fn cached_file_count(&self) -> usize {
+        self.files.len()
+    }
+    pub fn file_facts(
+        &mut self,
+        file: P<SourceFile>,
+        options: &CompilerOptions,
+    ) -> &OhSdkFileFacts {
         self.files
             .entry(ast::get_node_id(file.as_node()))
             .or_insert_with(|| OhSdkFileFacts::new(file, options))
@@ -75,20 +82,20 @@ impl OhSdkState {
 }
 // These are the original OH declaration-use predicates, evaluated once for
 // each immutable SourceFile ID, never for a path that can acquire new contents.
-struct OhSdkFileFacts {
+pub struct OhSdkFileFacts {
     normalized: String,
     base: String,
-    api_module: String,
-    system: bool,
+    pub api_module: String,
+    pub system: bool,
     project: bool,
-    project_available: bool,
-    sdk: bool,
-    card: bool,
-    ohos_test: bool,
-    ts_implementation: bool,
-    arkui: bool,
-    device_info: bool,
-    whitelist: &'static [&'static str],
+    pub project_available: bool,
+    pub sdk: bool,
+    pub card: bool,
+    pub ohos_test: bool,
+    pub ts_implementation: bool,
+    pub arkui: bool,
+    pub device_info: bool,
+    pub whitelist: &'static [&'static str],
 }
 impl OhSdkFileFacts {
     fn new(file: P<SourceFile>, o: &CompilerOptions) -> Self {
@@ -210,8 +217,7 @@ impl Checker {
         self.oh_sdk
             .uses
             .get(&tspath::normalize_path(file_name))
-            .map(|facts| facts.values().cloned().collect())
-            .unwrap_or_default()
+            .map_or_default(|facts| facts.values().cloned().collect())
     }
     pub fn reset_oh_sdk_jsdoc_check(&mut self) {
         self.oh_sdk.enabled = false;
@@ -329,7 +335,7 @@ impl Checker {
         if !self.compiler_options.oh_origin_compatible_sdk_version.is_empty() {
             return self.compiler_options.oh_origin_compatible_sdk_version.clone();
         }
-        self.compiler_options.compatible_sdk_version.map(|v| v.to_string()).unwrap_or_default()
+        self.compiler_options.compatible_sdk_version.map_or_default(|v| v.to_string())
     }
     fn oh_compile_sdk_version(&self) -> i32 {
         self.compiler_options.compile_sdk_version.unwrap_or_default() as i32
@@ -352,10 +358,11 @@ impl Checker {
     }
     fn parse_oh_range_version(&self, version: &str) -> i32 {
         let version = version.trim();
-        if let Some(m) = self.oh_sdk_match_build_version("since", version) {
-            if m.matched && m.groups.len() > 4 {
-                return parse_decimal(&m.groups[4]) * 10000;
-            }
+        if let Some(m) = self.oh_sdk_match_build_version("since", version)
+            && m.matched
+            && m.groups.len() > 4
+        {
+            return parse_decimal(&m.groups[4]) * 10000;
         }
         let parts: Vec<_> = version.split('.').collect();
         if !parts
@@ -872,14 +879,13 @@ impl Checker {
             return false;
         };
         let mut pos = found.pos();
-        if search.is_chain {
-            if let Some(parent) = search
+        if search.is_chain
+            && let Some(parent) = search
                 .chain_node
                 .and_then(|n| n.parent())
                 .filter(|p| ast::is_property_access_expression(*p))
-            {
-                pos = parent.expression().unwrap().end();
-            }
+        {
+            pos = parent.expression().unwrap().end();
         }
         has_suppress_comment(file, pos.source_offset().unwrap_or(0), warning)
     }
@@ -1058,12 +1064,12 @@ impl Checker {
                 && compare_oh_point_versions(&text, required) >= 0;
         }
         let mut distribution_required = required.to_string();
-        if oh_msf_captures(required).is_some() && required.contains('(') {
-            if let Some(converted) =
+        if oh_msf_captures(required).is_some()
+            && required.contains('(')
+            && let Some(converted) =
                 self.oh_sdk_check_distribution("since", required).filter(|c| c.valid)
-            {
-                distribution_required = converted.version;
-            }
+        {
+            distribution_required = converted.version;
         }
         if !text.contains('.') {
             return oh_available_format_matches(&text)
@@ -1147,20 +1153,19 @@ impl Checker {
         if ast::is_numeric_literal(node) {
             return node.text().parse::<f64>().ok().map(|v| (v + 0.999_999_999) as i32);
         }
-        if ast::is_identifier(node) {
-            if let Some(declaration) = self
+        if ast::is_identifier(node)
+            && let Some(declaration) = self
                 .get_resolved_symbol_or_nil(node)
                 .and_then(|s| s.value_declaration())
                 .filter(|d| ast::is_variable_declaration(*d) || ast::is_binding_element(*d))
+        {
+            let initializer = declaration.initializer()?;
+            if ast::is_string_literal(initializer)
+                && let Ok(value) = initializer.text().parse::<f64>()
             {
-                let initializer = declaration.initializer()?;
-                if ast::is_string_literal(initializer) {
-                    if let Ok(value) = initializer.text().parse::<f64>() {
-                        return Some((value + 0.999_999_999) as i32);
-                    }
-                }
-                return self.oh_sdk_guard_value(initializer);
+                return Some((value + 0.999_999_999) as i32);
             }
+            return self.oh_sdk_guard_value(initializer);
         }
         None
     }
@@ -1204,16 +1209,15 @@ impl Checker {
             if ast::is_string_literal(argument) && argument.text() == syscap {
                 return true;
             }
-            if ast::is_identifier(argument) {
-                if self
+            if ast::is_identifier(argument)
+                && self
                     .get_resolved_symbol_or_nil(argument)
                     .and_then(|s| s.value_declaration())
                     .filter(|d| ast::is_variable_declaration(*d))
                     .and_then(|d| d.initializer())
                     .is_some_and(|v| ast::is_string_literal(v) && v.text() == syscap)
-                {
-                    return true;
-                }
+            {
+                return true;
             }
         }
         false
@@ -1390,7 +1394,3 @@ impl PermissionExpression<'_> {
         result.finish = true;
     }
 }
-
-#[cfg(test)]
-#[path = "oh_sdk_jsdoc_test.rs"]
-mod tests;

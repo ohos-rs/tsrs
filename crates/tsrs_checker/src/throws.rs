@@ -3,7 +3,7 @@ use crate::*;
 use regress::Regex;
 use tsrs_core::{CompilerOptions, ScriptKind, tspath};
 
-pub(crate) struct ThrowsChecker {
+pub struct ThrowsChecker {
     options: P<CompilerOptions>,
     sdk: Regex,
     since: Vec<Regex>,
@@ -87,12 +87,12 @@ fn throws_tags(node: P<Node>) -> Vec<P<Node>> {
     let mut result = Vec::new();
     let mut current = Some(node);
     while let Some(owner) = current.filter(|owner| owner.parent().is_some()) {
-        if let Some(doc) = owner.jsdoc(None).last() {
-            if let Some(tags) = doc.as_jsdoc().tags {
-                result.extend(
-                    tags.nodes().iter().copied().filter(|tag| tag.tag_name().text() == "throws"),
-                );
-            }
+        if let Some(doc) = owner.jsdoc(None).last()
+            && let Some(tags) = doc.as_jsdoc().tags
+        {
+            result.extend(
+                tags.nodes().iter().copied().filter(|tag| tag.tag_name().text() == "throws"),
+            );
         }
         current = ast::get_next_jsdoc_comment_location(owner);
     }
@@ -159,7 +159,7 @@ impl ThrowsChecker {
                 .group(1)
                 .and_then(|range| comment[range].parse::<f64>().ok())
                 .unwrap_or_default();
-            let to = found.group(2).map(|range| &comment[range]).unwrap_or_default();
+            let to = found.group(2).map_or_default(|range| &comment[range]);
             if to.is_empty() {
                 return version < from;
             }
@@ -171,21 +171,18 @@ impl ThrowsChecker {
 }
 
 fn raw_throws_tag_comment(tag: P<Node>) -> String {
-    if let Some(file) = ast::get_source_file_of_node(tag) {
-        if let Some(text) = file.text().get(
+    if let Some(file) = ast::get_source_file_of_node(tag)
+        && let Some(text) = file.text().get(
             tag.pos().source_offset().unwrap_or(0) as usize
                 ..tag.end().source_offset().unwrap_or(0) as usize,
-        ) {
-            if let Some(index) = text.find("@throws") {
-                return text[index + "@throws".len()..].trim().to_string();
-            }
-        }
+        )
+        && let Some(index) = text.find("@throws")
+    {
+        return text[index + "@throws".len()..].trim().to_string();
     }
-    tag.comment_list()
-        .map(|comments| {
-            comments.nodes().iter().map(|comment| comment.text()).collect::<Vec<_>>().join("\n")
-        })
-        .unwrap_or_default()
+    tag.comment_list().map_or_default(|comments| {
+        comments.nodes().iter().map(|comment| comment.text()).collect::<Vec<_>>().join("\n")
+    })
 }
 
 fn throws_handled(node: P<Node>) -> bool {

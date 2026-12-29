@@ -240,10 +240,10 @@ pub fn diff_lines(expected: &[String], actual: &[String]) -> Option<String> {
         .then(|| format!("line count: expected {} actual {}", expected.len(), actual.len()))
 }
 
-/// Preserve all pinned TS oracle fields while adding protocol 10's empty ArkTS
+/// Preserve all pinned TS oracle fields while adding protocol 11's empty `ArkTS`
 /// header slot and virtual-node word. This is test-only, not a legacy API path.
 pub fn upgrade_reference(bytes: &[u8]) -> Vec<u8> {
-    assert_eq!(bytes[3], 9);
+    assert_eq!(bytes[3], 10);
     let nodes = rd(bytes, HEADER_OFFSET_NODES) as usize;
     let mut result = bytes[..64].to_vec();
     result[3] = PROTOCOL_VERSION;
@@ -252,7 +252,7 @@ pub fn upgrade_reference(bytes: &[u8]) -> Vec<u8> {
     for offset in [24, 28, 32, 36, 40] {
         result[offset..offset + 4].copy_from_slice(&(rd(bytes, offset) + 4).to_le_bytes());
     }
-    for record in bytes[nodes..].chunks_exact(28) {
+    for record in bytes[nodes..].as_chunks::<28>().0 {
         result.extend_from_slice(record);
         result.extend_from_slice(&0u32.to_le_bytes());
     }

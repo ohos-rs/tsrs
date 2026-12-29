@@ -103,7 +103,7 @@ The earlier timeouts were `crossProductUnionIntersectionRepeatedPropDeclarations
   local OH TypeScript linter corpus and compares code/category/text/positions/chains/order.
 - OH compiler differential: **243/243** unique captured programs match syntactic, semantic and linter
   responses. Inputs come from `Test(OH|ArkTS|ArkUI|Ets|Throws|Annotation)` in the pinned Go compiler tests.
-  `tools/oracle/arkts/capture.py` restores temporary reference instrumentation in `finally`.
+  `tools/oracle/arkts/capture.mjs` uses a Go build overlay to leave the reference checkout untouched.
 - Arkdown native service tests: **18/18** pass through `ARKDOWN_TSRS_PATH`, including annotations,
   transform type facts, SDK callbacks, source graphs and snapshot updates. The isolated checker manifest
   avoids unrelated workspace dependency resolution; it is not a full application build.

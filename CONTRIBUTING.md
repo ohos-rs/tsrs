@@ -42,7 +42,7 @@ oracles, benchmarks, watch checks and maintenance tools. Scripts use Node.js 24 
 cargo build --profile dev -p tsrs_cli -p tsrs_testrunner
 ./target/debug/tsrs -p path/to/project             # like `tsc` (emits; add --noEmit to only type check)
 cargo check                                      # must be 0 errors, 0 warnings (CI sets build.warnings=deny)
-cargo check -p tsrs_wasm --target wasm32-wasip1   # the WebAssembly build still compiles (notes/wasm-build.md)
+cargo check -p tsrs_wasm -p tsrs_lint --lib --target wasm32-wasip1   # the WebAssembly build still compiles (notes/wasm-build.md)
 cargo clippy --all-targets --config 'build.warnings="deny"'
 tools/lint/source.mjs                              # unsafe Send/Sync inventory, comments on weakened atomic orderings
 tools/gen-check.sh                                # generated code matches its generator (change the generator, then --write)
@@ -68,9 +68,8 @@ Reproductions, fixes, tests and generators use a checkout of microsoft/TypeScrip
 ```sh
 commit=$(node npm/build.mjs --print-typescript-commit)
 git clone --filter=blob:none --sparse https://github.com/microsoft/TypeScript ts-ref
-git -C ts-ref sparse-checkout set tsc packages/typescript/src \
-  packages/typescript/lib packages/typescript/vendor \
-  packages/typescript/schemas packages/typescript/test tools/scripts/tsc
+git -C ts-ref sparse-checkout set tsc packages/typescript/src packages/typescript/enums packages/typescript/schemas \
+  packages/typescript/lib packages/typescript/vendor tools/scripts/tsc
 git -C ts-ref checkout --detach "$commit"
 ```
 
@@ -126,7 +125,9 @@ mode with lazy members and work stealing. The driver sets `TSRS_FAST=0` and `1` 
 repeats the upstream fixtures listed in `testdata/checker-determinism.txt` at 4 and 8 checkers, with ten fast-mode
 scheduler runs and eight seeded assignments per count.
 `--baselines all` includes errors, types, symbols, JavaScript/declaration emit, JavaScript maps and source-map
-records. The runner exits unsuccessfully on any baseline difference, crash, timeout or empty selection. The gate also
+records. The runner exits unsuccessfully on any baseline difference, crash, timeout or empty selection, except the
+differences listed in `testdata/known-differences.txt` whose output is one the list accepts
+(`testdata/known-differences/`), which it reports as `known` (the file's header has the rules). The gate also
 rejects a testdata checkout at a different TypeScript source pin. Unsupported cases remain reported as skips.
 
 Without environment overrides, the raw `tsrs-test` command keeps upstream's single-threaded Go history so baseline
@@ -182,7 +183,7 @@ does.
   run sequentially: the runner rewrites the shared GitHub event file when starting steps, so parallel actions
   can read an incomplete payload.
   `benchmark.yml` asks Clef whether a push or PR needs measurement, then builds all release benchmark artifacts in one
-  job before sharding CodSpeed and PR comparisons. Cross-compiler reports run only by manual dispatch and remain in
+  job before sharding Seabed and PR comparisons. Cross-compiler reports run only by manual dispatch and remain in
   workflow artifacts without opening update PRs. Manual dispatch forces measurement; unavailable Clef decisions run
   benchmarks. PR comparisons and cross-compiler reports share the plain release CLI.
   PR comparisons report single-threaded wall time and instruction counts alongside default-checker wall time and

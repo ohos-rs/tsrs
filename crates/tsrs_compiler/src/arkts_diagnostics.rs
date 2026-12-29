@@ -51,7 +51,12 @@ impl Program {
         files: &[P<SourceFile>],
         cb: impl Fn(&mut Checker, usize, P<SourceFile>) + Sync,
     ) {
-        self.arkts_build_pool().for_each_checker_group_do(files, self.single_threaded(), cb);
+        self.arkts_build_pool().for_each_checker_group_do(
+            &Context::background(),
+            files,
+            self.single_threaded(),
+            cb,
+        );
     }
     pub fn get_arkts_build_checker_for_file(&'static self, file: P<SourceFile>) -> CheckerHandle {
         self.arkts_build_pool().get_checker_for_file_exclusive(file)
@@ -89,6 +94,7 @@ impl Program {
         let groups: Vec<Mutex<Vec<P<Diagnostic>>>> =
             semantic_files.iter().map(|_| Mutex::new(Vec::new())).collect();
         normal_pool.for_each_checker_group_do_syscap(
+            ctx,
             &semantic_files,
             self.single_threaded(),
             |checker, file| {
@@ -166,6 +172,7 @@ impl Program {
         let groups: Vec<Mutex<Vec<P<Diagnostic>>>> =
             files.iter().map(|_| Mutex::new(Vec::new())).collect();
         strict_pool.for_each_checker_group_do(
+            ctx,
             files,
             self.single_threaded(),
             |checker, index, file| {
@@ -184,6 +191,7 @@ impl Program {
         );
         strict_pool.for_each_checker_parallel(|_, checker| checker.reset_oh_sdk_jsdoc_check());
         strict_pool.for_each_checker_group_do(
+            ctx,
             files,
             self.single_threaded(),
             |checker, index, file| {

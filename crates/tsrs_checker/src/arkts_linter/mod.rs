@@ -87,7 +87,9 @@ impl ArkTsLinter<'_> {
         let mut end = node.end().source_offset().unwrap_or(start);
         match fault {
             Fault::VarDeclaration => end = (start + 3).min(end),
-            Fault::DeleteOperator | Fault::TypeQuery => end = (start + 6).min(end),
+            Fault::DeleteOperator | Fault::TypeQuery | Fault::MultipleStaticBlocks => {
+                end = (start + 6).min(end);
+            }
             Fault::WithStatement => {
                 end = get_error_range_for_node(self.file, node.as_with_statement().statement())
                     .pos()
@@ -155,7 +157,6 @@ impl ArkTsLinter<'_> {
                 }
             }
             Fault::ClassExpression => end = (start + 5).min(end),
-            Fault::MultipleStaticBlocks => end = (start + 6).min(end),
             Fault::SendableDefiniteAssignment => {
                 if let Some(name) = node.name() {
                     end = name.end().source_offset().unwrap_or(start);
@@ -274,10 +275,10 @@ impl ArkTsLinter<'_> {
                 }
             }
             Kind::PropertyAssignment => {
-                if let Some(name) = node.name().filter(|n| ast::is_numeric_literal(*n)) {
-                    if !self.numeric_property_assignment_is_allowed(node) {
-                        self.add(name, Fault::LiteralAsPropertyName);
-                    }
+                if let Some(name) = node.name().filter(|n| ast::is_numeric_literal(*n))
+                    && !self.numeric_property_assignment_is_allowed(node)
+                {
+                    self.add(name, Fault::LiteralAsPropertyName);
                 }
             }
             Kind::FunctionExpression => self.handle_function_expression(node),

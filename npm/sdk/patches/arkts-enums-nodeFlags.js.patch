@@ -1,0 +1,14 @@
+# tsrs dynamic ArkTS API and binary AST protocol 11.
+--- a/enums/nodeFlags.js
++++ b/enums/nodeFlags.js
+@@ -31,6 +31,10 @@ export var NodeFlags;
+     NodeFlags[NodeFlags["PossiblyContainsDeprecatedTag"] = 67108864] = "PossiblyContainsDeprecatedTag";
+     NodeFlags[NodeFlags["Unreachable"] = 134217728] = "Unreachable";
+     NodeFlags[NodeFlags["ReparserTransformedLiteral"] = 268435456] = "ReparserTransformedLiteral";
++    NodeFlags[NodeFlags["Struct"] = 536870912] = "Struct";
++    NodeFlags[NodeFlags["EtsComponent"] = 1073741824] = "EtsComponent";
++    NodeFlags[NodeFlags["Annotation"] = 1073741824] = "Annotation";
++    NodeFlags[NodeFlags["KitImport"] = 2147483648] = "KitImport";
+     NodeFlags[NodeFlags["BlockScoped"] = 7] = "BlockScoped";
+     NodeFlags[NodeFlags["Constant"] = 6] = "Constant";
+     NodeFlags[NodeFlags["AwaitUsing"] = 6] = "AwaitUsing";

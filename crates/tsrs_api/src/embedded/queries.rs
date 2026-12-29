@@ -149,7 +149,7 @@ impl ProgramSnapshot {
     }
 }
 
-pub(crate) fn annotation_constant(value: Option<&Constant>) -> Option<AnnotationConstant> {
+pub fn annotation_constant(value: Option<&Constant>) -> Option<AnnotationConstant> {
     match value? {
         Constant::Array(values) => Some(AnnotationConstant {
             kind: "array".into(),
@@ -177,7 +177,7 @@ pub(crate) fn annotation_constant(value: Option<&Constant>) -> Option<Annotation
     }
 }
 
-pub(crate) fn annotation_info(checker: &mut Checker, info: &Info) -> AnnotationInfo {
+pub fn annotation_info(checker: &mut Checker, info: &Info) -> AnnotationInfo {
     let flags = TypeFormatFlags::AllowUniqueESSymbolType
         | TypeFormatFlags::UseAliasDefinedOutsideCurrentScope;
     AnnotationInfo {
@@ -212,7 +212,7 @@ pub(crate) fn annotation_info(checker: &mut Checker, info: &Info) -> AnnotationI
     }
 }
 
-pub(crate) fn collect_nodes(node: P<Node>, nodes: &mut Vec<P<Node>>) {
+pub fn collect_nodes(node: P<Node>, nodes: &mut Vec<P<Node>>) {
     node.for_each_child(&mut |child| {
         nodes.push(child);
         collect_nodes(child, nodes);
@@ -271,7 +271,7 @@ fn annotation_transform_info(
     result
 }
 
-pub(crate) fn type_identity(typ: P<tsrs_checker::Type>) -> ResolvedTypeIdentity {
+pub fn type_identity(typ: P<tsrs_checker::Type>) -> ResolvedTypeIdentity {
     use TypeFlags as F;
     let flags = typ.flags();
     let basic = F::String
@@ -308,7 +308,7 @@ pub(crate) fn type_identity(typ: P<tsrs_checker::Type>) -> ResolvedTypeIdentity 
     }
 }
 
-pub(crate) fn transform_type_facts(
+pub fn transform_type_facts(
     program: &'static tsrs_compiler::Program,
     queries: &[ArktsTransformTypeQuery],
     sdk_files: &[String],

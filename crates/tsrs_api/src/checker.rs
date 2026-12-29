@@ -10,6 +10,7 @@
 mod arkts;
 pub mod dispatch;
 mod handlers_ls;
+mod handlers_serialization;
 mod handlers_symbols;
 mod handlers_types;
 pub mod host;
@@ -67,7 +68,14 @@ pub(crate) fn handle(
     let result = dispatch::handle(&host, method, params)?;
     Some(result.map_err(to_api_error).and_then(|response| match response {
         CheckerResponse::Json(value) => json_response(&value),
-        CheckerResponse::EncodedNode(bytes) => {
+        CheckerResponse::EncodedNode(None) => {
+            if session.binary_responses() {
+                Ok(Response::Binary(Vec::new()))
+            } else {
+                Ok(Response::null())
+            }
+        }
+        CheckerResponse::EncodedNode(Some(bytes)) => {
             if session.binary_responses() {
                 Ok(Response::Binary(bytes))
             } else {

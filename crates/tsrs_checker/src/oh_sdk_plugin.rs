@@ -84,7 +84,7 @@ impl Checker {
         }
         None
     }
-    pub(crate) fn oh_sdk_node_snapshot(node: P<Node>) -> OhSdkPluginNodeSnapshot {
+    pub fn oh_sdk_node_snapshot(node: P<Node>) -> OhSdkPluginNodeSnapshot {
         let file = ast::get_source_file_of_node(node).unwrap();
         let positions = file.get_position_map();
         // scanner/utilities::get_text_of_node also handles missing nodes,

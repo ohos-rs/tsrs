@@ -94,8 +94,7 @@ pub fn source_file_descriptor_matches(file: P<SourceFile>, descriptor: &Value) -
         return false;
     }
     let o = file.parse_options();
-    let key = u32::from(o.external_module_indicator_options.jsx)
-        | (u32::from(o.external_module_indicator_options.force) << 1);
+
     let mut digits = [0u8; 32];
     members.iter().all(|(name, value)| {
         let text = match value {
@@ -107,7 +106,7 @@ pub fn source_file_descriptor_matches(file: P<SourceFile>, descriptor: &Value) -
             "path" => text == Some(o.path.as_str()),
             "contentHash" => text == Some(codec::source_file_hash_into(&file, &mut digits)),
             "parseOptionsKey" => {
-                text.and_then(|k| k.parse::<u32>().ok().filter(|_| k.len() == 1)) == Some(key)
+                text.is_some_and(|k| k == codec::encoder::source_file_parse_options_key(file.get()))
             }
             "scriptKind" => *value == Value::Number(file.script_kind() as i32 as f64),
             "nodeId" => text.is_some_and(|id| decimal_equals(id, source_file_node_id(file))),
@@ -169,7 +168,7 @@ fn parse_cache_key(d: &Value) -> Result<tsrs_project::ParseCacheKey, String> {
 
 impl Session {
     /// Go `encoder.GetNodeIndexTable` (cached per live file; see the module comment).
-    fn node_index_table(&self, file: P<SourceFile>) -> Arc<NodeIndexTable> {
+    pub(crate) fn node_index_table(&self, file: P<SourceFile>) -> Arc<NodeIndexTable> {
         let addr = file.as_node().addr();
         if let Some(t) = self.source_files.tables.lock().unwrap().get(&addr) {
             return Arc::clone(t);
@@ -251,19 +250,25 @@ impl Session {
     }
 
     /// Go `snapshotData.resolveNodeHandle`.
-    pub(crate) fn resolve_node_handle(
+    pub fn resolve_node_handle(
         &self,
         program: &'static Program,
         handle: &str,
     ) -> ApiResult<P<Node>> {
-        let parsed = codec::parse_node_handle(handle)
-            .ok_or_else(|| ApiError::client(format!("invalid node handle {handle:?}")))?;
+        let parsed = codec::parse_node_handle(handle).map_err(|e| match e {
+            codec::NodeHandleError::Invalid => {
+                ApiError::client(format!("invalid node handle {}", go_quote(handle)))
+            }
+            codec::NodeHandleError::Index(err) => {
+                ApiError::client(format!("invalid node handle {}: {err}", go_quote(handle)))
+            }
+        })?;
         let file = program
-            .get_source_file_by_path(&tspath::Path::new(parsed.path))
-            .ok_or_else(|| ApiError::client(format!("node handle {handle:?} could not be resolved (file may not be loaded or handle may be stale)")))?;
+            .get_source_file_by_node_id(tsrs_ast::NodeId(parsed.source_file_id))
+            .ok_or_else(|| ApiError::client(format!("node handle {} could not be resolved (file may not be loaded or handle may be stale)", go_quote(handle))))?;
         let table = self.node_index_table(file);
         codec::resolve_node_index(&table, parsed.index)
-            .ok_or_else(|| ApiError::client(format!("node handle {handle:?} could not be resolved (file may not be loaded or handle may be stale)")))
+            .ok_or_else(|| ApiError::client(format!("node handle {} could not be resolved (file may not be loaded or handle may be stale)", go_quote(handle))))
     }
 
     /// Go `encoder.EncodeNode(node, nil)`.
@@ -419,7 +424,7 @@ impl Session {
         r
     }
 
-    /// Go `handleGetSymbolOfDeclaration`.
+    /// Go `handleGetSymbolOfDeclaration`: the binder symbol of any node, or null when it has none.
     pub(crate) fn handle_get_symbol_of_declaration(&self, p: Params) -> ApiResult<Response> {
         let index = u32::try_from(p.u64("index")?)
             .map_err(|_| ApiError::invalid_request("index must be a uint32"))?;
@@ -427,15 +432,12 @@ impl Session {
         let table = self.node_index_table(lease.source_file());
         let result = if index == 0 || index as usize >= table.len() {
             Err(ApiError::client(format!("declaration node index {index} is out of range")))
-        } else if let Some(node) = table.node(index).filter(|n| tsrs_ast::is_declaration(*n)) {
-            match node.symbol() {
-                Some(symbol) => crate::checker::file_symbol_response(self, symbol),
-                None => Err(ApiError::client(format!(
-                    "declaration node index {index} has no binder symbol"
-                ))),
-            }
+        } else if let Some(node) = table.node(index) {
+            node.symbol().map_or(Ok(Value::Null), |symbol| {
+                crate::checker::file_symbol_response(self, symbol)
+            })
         } else {
-            Err(ApiError::client(format!("node index {index} is not a declaration")))
+            Err(ApiError::client(format!("node index {index} is not a node")))
         };
         lease.release();
         json_response(&result?)
@@ -459,16 +461,18 @@ impl Session {
 
     pub(crate) fn handle_get_source_file(&self, p: Params) -> ApiResult<Response> {
         let sd = self.snapshot_data(p.u64("snapshot")?)?;
-        let program = sd.get_program(&tsrs_project::ID(p.str("project")?.to_string()))?;
+        let program = sd.get_program(tsrs_project::Handle(p.u64("project")?))?;
         let file = p.document("file")?;
-        let r = self.encode_source_file_response(program.get_source_file(&file.to_file_name()));
+        let r = self.encode_source_file_response(
+            program.get_source_file(&file.to_file_name(program.get_current_directory())),
+        );
         drop(sd);
         r
     }
 
     pub(crate) fn handle_get_config_source_file(&self, p: Params) -> ApiResult<Response> {
         let sd = self.snapshot_data(p.u64("snapshot")?)?;
-        let program = sd.get_program(&tsrs_project::ID(p.str("project")?.to_string()))?;
+        let program = sd.get_program(tsrs_project::Handle(p.u64("project")?))?;
         let file = p.document("file")?;
         let command_line = program.command_line();
         let Some(config) = command_line.config_file else {
@@ -476,7 +480,7 @@ impl Session {
         };
         let cs = self.use_case_sensitive_file_names();
         let cwd = program.get_current_directory();
-        let requested = tspath::to_path(&file.to_file_name(), cwd, cs);
+        let requested = tspath::to_path(&file.to_file_name(cwd), cwd, cs);
         if *config.source_file.path() == requested {
             return self.encode_source_file_response(Some(config.source_file));
         }
@@ -516,4 +520,9 @@ fn descriptor_normalized(v: &Value) -> Value {
         .set("scriptKind", p.get("scriptKind").clone())
         .set("nodeId", p.get("nodeId").clone())
         .build()
+}
+
+/// Go `%q`, which the Go session uses for node handles in its errors.
+fn go_quote(s: &str) -> String {
+    tsrs_core::gocompat::quote(s.as_bytes(), tsrs_core::gocompat::QuoteStyle::Go)
 }

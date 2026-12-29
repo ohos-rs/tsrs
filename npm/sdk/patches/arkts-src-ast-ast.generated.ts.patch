@@ -1,7 +1,7 @@
-# tsrs dynamic ArkTS API and binary AST protocol 10.
+# tsrs dynamic ArkTS API and binary AST protocol 11.
 --- a/src/ast/ast.generated.ts
 +++ b/src/ast/ast.generated.ts
-@@ -859,6 +859,7 @@
+@@ -866,6 +866,7 @@ export interface CallExpression extends LeftHandSideExpressionBase, DeclarationB
      readonly questionDotToken?: QuestionDotToken;
      readonly typeArguments?: NodeArray<TypeNode>;
      readonly arguments: NodeArray<Expression>;
@@ -9,7 +9,7 @@
  }
  export interface NewExpression extends PrimaryExpressionBase {
      readonly kind: SyntaxKind.NewExpression;
-@@ -1296,6 +1297,7 @@
+@@ -1308,6 +1309,7 @@ export interface ImportTypeNode extends NodeWithTypeArgumentsBase {
  export interface ImportClause extends NodeBase, DeclarationBase {
      readonly kind: SyntaxKind.ImportClause;
      readonly phaseModifier?: ImportPhaseModifierSyntaxKind;

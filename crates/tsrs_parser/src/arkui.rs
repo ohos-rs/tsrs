@@ -3,7 +3,7 @@ use tsrs_ast::{self as ast, Kind, ModifierList, Node, NodeFlags, NodeList};
 use tsrs_core::{EtsComponentDeclaration, P, ScriptKind, ets_contains, new_text_range};
 
 #[derive(Clone, Copy, Default)]
-pub(crate) struct ArkUIState {
+pub struct ArkUIState {
     pub struct_: bool,
     pub ui: bool,
     pub styles: bool,
@@ -64,10 +64,10 @@ impl Parser {
                         && ets_contains(self.opts.ets.extend.decorator.as_deref(), callee.text())
                     {
                         has_extend = true;
-                        if let Some(&argument) = expression.arguments().first() {
-                            if ast::is_identifier(argument) {
-                                last = argument.text();
-                            }
+                        if let Some(&argument) = expression.arguments().first()
+                            && ast::is_identifier(argument)
+                        {
+                            last = argument.text();
                         }
                     }
                 }
@@ -81,17 +81,17 @@ impl Parser {
         if has_extend {
             self.arkui.ui = false;
         }
-        if !has_extend && (!method || self.arkui.struct_) {
-            if let Some(name) = self.opts.ets.styles.decorator.as_deref() {
-                if ast::has_arkui_bare_decorator(modifiers, &[name]) {
-                    if !method {
-                        self.arkui.ui = false;
-                    }
-                    if let Some(declaration) = &self.opts.ets.styles.component {
-                        self.arkui.style_declaration = Some(P::new(declaration.clone()));
-                        self.arkui.style_generic = true;
-                    }
-                }
+        if !has_extend
+            && (!method || self.arkui.struct_)
+            && let Some(name) = self.opts.ets.styles.decorator.as_deref()
+            && ast::has_arkui_bare_decorator(modifiers, &[name])
+        {
+            if !method {
+                self.arkui.ui = false;
+            }
+            if let Some(declaration) = &self.opts.ets.styles.component {
+                self.arkui.style_declaration = Some(P::new(declaration.clone()));
+                self.arkui.style_generic = true;
             }
         }
         self.arkui.styles = self.arkui.style_declaration.is_some();
@@ -331,12 +331,12 @@ impl Parser {
     pub(crate) fn parse_ets_function_return_type(&mut self) -> Option<P<Node>> {
         let pos = self.node_pos();
         let result = self.parse_return_type(Kind::ColonToken, false);
-        if result.is_none() {
-            if let Some(declaration) = self.arkui.style_declaration {
-                let name = self.ets_virtual_identifier(&declaration.r#type, pos);
-                let node = self.factory.new_type_reference_node(name, None);
-                return Some(self.finish_ets_virtual_node(node, pos));
-            }
+        if result.is_none()
+            && let Some(declaration) = self.arkui.style_declaration
+        {
+            let name = self.ets_virtual_identifier(&declaration.r#type, pos);
+            let node = self.factory.new_type_reference_node(name, None);
+            return Some(self.finish_ets_virtual_node(node, pos));
         }
         result
     }

@@ -1,7 +1,7 @@
-# tsrs dynamic ArkTS API and binary AST protocol 10.
+# tsrs dynamic ArkTS API and binary AST protocol 11.
 --- a/src/api/node/protocol.generated.ts
 +++ b/src/api/node/protocol.generated.ts
-@@ -76,7 +76,7 @@
+@@ -76,7 +76,7 @@ export const childProperties: Readonly<Partial<Record<SyntaxKind, readonly (stri
      [SyntaxKind.ConditionalExpression]: ["condition", "questionToken", "whenTrue", "colonToken", "whenFalse"],
      [SyntaxKind.PropertyAccessExpression]: ["expression", "questionDotToken", "name"],
      [SyntaxKind.ElementAccessExpression]: ["expression", "questionDotToken", "argumentExpression"],

@@ -1,6 +1,7 @@
 //! Wire constants of the binary source file format (pinned `tsc/internal/api/encoder/encoder.go`).
 //!
-//! The layout is documented there in full ("Source File Binary Format"); the client decoder is
+//! The upstream layout is documented there under "Source File Binary Format". Protocol 11 also
+//! carries ETS parser options and a virtual-node flag. The corresponding client decoder is
 //! `packages/typescript/src/api/node/node.infrastructure.ts` + `protocol.generated.ts`.
 
 // Byte offsets of the fields of one node record.
@@ -11,8 +12,8 @@ pub(crate) const NODE_OFFSET_NEXT: usize = 12;
 pub const NODE_OFFSET_PARENT: usize = 16;
 pub const NODE_OFFSET_DATA: usize = 20;
 pub const NODE_OFFSET_FLAGS: usize = 24;
-/// Bytes per node record.
 pub const NODE_OFFSET_VIRTUAL: usize = 28;
+/// Bytes per node record.
 pub const NODE_SIZE: usize = 32;
 
 pub(crate) const NODE_DATA_TYPE_CHILDREN: u32 = 0 << 30;
@@ -38,17 +39,17 @@ pub const HEADER_OFFSET_STRING_DATA: usize = 28;
 pub const HEADER_OFFSET_EXTENDED_DATA: usize = 32;
 pub const HEADER_OFFSET_STRUCTURED_DATA: usize = 36;
 pub const HEADER_OFFSET_NODES: usize = 40;
-pub(crate) const HEADER_OFFSET_SOURCE_FILE_ID: usize = 44;
+pub const HEADER_OFFSET_SOURCE_FILE_ID: usize = 44;
 pub(crate) const HEADER_OFFSET_SOURCE_FILE_LEASE: usize = 52;
 pub const HEADER_OFFSET_BINDER_DATA: usize = 60;
 pub const HEADER_OFFSET_ETS_OPTIONS: usize = 64;
 pub const HEADER_SIZE: usize = 68;
 
-/// Pinned `encoder.ProtocolVersion`, stored in the high byte of the metadata word.
-pub const PROTOCOL_VERSION: u8 = 10;
+/// `ArkTS` adds a virtual word and an ETS options slot to upstream protocol 10.
+pub const PROTOCOL_VERSION: u8 = 11;
 
 /// "No data" marker for optional structured data / string indices in the `SourceFile` extended data.
 pub(crate) const NO_STRUCTURED_DATA: u32 = 0xFFFF_FFFF;
 
-/// Byte size of the `SourceFile` extended data record (19 uint32 fields).
-pub const SOURCE_FILE_EXTENDED_DATA_SIZE: usize = 76;
+/// Byte size of the `SourceFile` extended data record (20 uint32 fields).
+pub const SOURCE_FILE_EXTENDED_DATA_SIZE: usize = 80;
