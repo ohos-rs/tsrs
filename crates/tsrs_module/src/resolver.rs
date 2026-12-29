@@ -2265,7 +2265,7 @@ impl<'r> ResolutionState<'r> {
             resolved_type_reference_directive.primary = primary;
             resolved_type_reference_directive.package_id = resolved.package_id;
             resolved_type_reference_directive.is_external_library_import =
-                resolved.path.contains("/node_modules/");
+                resolved.path.contains("/node_modules/") || resolved.path.contains("/oh_modules/");
 
             if self.compiler_options.preserve_symlinks != Tristate::True {
                 let (original_path, resolved_file_name) =
@@ -2990,7 +2990,7 @@ impl<'r> ResolutionState<'r> {
     // shouldResolveSymlink reports whether a module resolved at fileName is loaded under its realpath.
     fn should_resolve_symlink(&self, file_name: &str) -> bool {
         self.compiler_options.preserve_symlinks != Tristate::True
-            && file_name.contains("/node_modules/")
+            && (file_name.contains("/node_modules/") || file_name.contains("/oh_modules/"))
             && !tspath::is_external_module_name_relative(&self.name)
     }
 

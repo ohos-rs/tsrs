@@ -918,6 +918,76 @@ fn ohpm_json5_and_sdk_fallback() {
     }
 }
 
+#[test]
+fn ohpm_symlink_resolves_to_realpath_for_store_siblings() {
+    let fs = vfstest::from_map(
+        [
+            ("/repo/entry/src/main/ets/Main.ets", vfstest::MapFile::from("import '@scope/pkg';")),
+            (
+                "/repo/entry/oh_modules/@scope/pkg",
+                vfstest::symlink("/repo/oh_modules/.ohpm/@scope+pkg@1.0.0/oh_modules/@scope/pkg"),
+            ),
+            (
+                "/repo/oh_modules/.ohpm/@scope+pkg@1.0.0/oh_modules/@scope/pkg/oh-package.json5",
+                vfstest::MapFile::from(
+                    "{name: '@scope/pkg', version: '1.0.0', main: 'Index.ets', dependencies: {'libnative.so': 'file:./src/main/cpp/types/libnative'}}",
+                ),
+            ),
+            (
+                "/repo/oh_modules/.ohpm/@scope+pkg@1.0.0/oh_modules/@scope/pkg/Index.ets",
+                vfstest::MapFile::from("export { NativeResult } from 'libnative.so';"),
+            ),
+            (
+                "/repo/oh_modules/.ohpm/@scope+pkg@1.0.0/oh_modules/libnative.so",
+                vfstest::symlink(
+                    "/repo/oh_modules/.ohpm/@scope+pkg@1.0.0/oh_modules/@scope/pkg/src/main/cpp/types/libnative",
+                ),
+            ),
+            (
+                "/repo/oh_modules/.ohpm/@scope+pkg@1.0.0/oh_modules/@scope/pkg/src/main/cpp/types/libnative/oh-package.json5",
+                vfstest::MapFile::from(
+                    "{name: 'libnative.so', types: './Index.d.ts', version: '1.0.0'}",
+                ),
+            ),
+            (
+                "/repo/oh_modules/.ohpm/@scope+pkg@1.0.0/oh_modules/@scope/pkg/src/main/cpp/types/libnative/Index.d.ts",
+                vfstest::MapFile::from("export interface NativeResult { size?: number; }"),
+            ),
+        ],
+        true,
+    );
+    let options = P::new(CompilerOptions {
+        package_manager_type: "ohpm".into(),
+        module_resolution: ModuleResolutionKind::NODE10,
+        module: ModuleKind::ES2020,
+        ..Default::default()
+    });
+    let resolver = new_resolver(ResolverOptions::new(host(fs, "/repo"), options));
+    let (pkg, _) = resolver
+        .resolve_module_name(
+            "@scope/pkg",
+            "/repo/entry/src/main/ets/Main.ets",
+            ModuleKind::ES2020,
+            None,
+        )
+        .unwrap();
+    assert_eq!(
+        pkg.resolved_file_name,
+        "/repo/oh_modules/.ohpm/@scope+pkg@1.0.0/oh_modules/@scope/pkg/Index.ets"
+    );
+    assert_eq!(pkg.original_path, "/repo/entry/oh_modules/@scope/pkg/Index.ets");
+    assert!(pkg.is_external_library_import);
+
+    let (native, _) = resolver
+        .resolve_module_name("libnative.so", &pkg.resolved_file_name, ModuleKind::ES2020, None)
+        .unwrap();
+    assert_eq!(
+        native.resolved_file_name,
+        "/repo/oh_modules/.ohpm/@scope+pkg@1.0.0/oh_modules/@scope/pkg/src/main/cpp/types/libnative/Index.d.ts"
+    );
+    assert!(native.is_external_library_import);
+}
+
 // resolver_test.go TestExtraExtensionResolution
 #[test]
 fn test_extra_extension_resolution() {
