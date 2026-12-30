@@ -599,8 +599,22 @@ fn get_local_module_specifier(
 
     let source_directory = &info.source_directory;
 
-    let allowed_endings =
-        preferences.get_allowed_endings_in_preferred_order(host, compiler_options, import_mode);
+    // ArkTS renames preserve each relative import's spelling. Inferring a file-wide
+    // preference from a neighboring import can introduce .js or drop an explicit .ets.
+    let old = &preferences.old_import_specifier;
+    let arkts_rename = module_file_name.ends_with(tspath::EXTENSION_ETS)
+        && tspath::path_is_relative(old)
+        && !tspath::has_js_file_extension(old);
+    let allowed_endings = if arkts_rename {
+        // Index keeps the full stem, including an explicit /index before the extension.
+        if old.ends_with("/index") || old.ends_with(tspath::EXTENSION_ETS) {
+            vec![ModuleSpecifierEnding::Index]
+        } else {
+            vec![ModuleSpecifierEnding::Minimal]
+        }
+    } else {
+        preferences.get_allowed_endings_in_preferred_order(host, compiler_options, import_mode)
+    };
     let mut relative_path = String::new();
     if !root_dirs.is_empty() {
         relative_path = try_get_module_name_from_root_dirs(
@@ -625,6 +639,9 @@ fn get_local_module_specifier(
         );
         relative_path =
             process_ending(&path, module_file_name, &allowed_endings, compiler_options, Some(host));
+    }
+    if arkts_rename && old.ends_with(tspath::EXTENSION_ETS) {
+        relative_path.push_str(tspath::try_get_extension_from_path(old));
     }
 
     if (paths.is_none() && !compiler_options.get_resolve_package_json_imports())
