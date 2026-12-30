@@ -116,13 +116,13 @@ pub fn new_server(opts: ServerOptions) -> Arc<Server> {
 
 // server.go:90
 fn file_rename_filters() -> Vec<lsproto::FileOperationFilter> {
-    vec![lsproto::FileOperationFilter {
-        scheme: Some("file".to_string()),
-        pattern: lsproto::FileOperationPattern {
-            glob: "**/*.{ts,tsx,js,jsx,cts,cjs,mts,mjs,json}".to_string(),
-            ..Default::default()
-        },
-    }]
+    ["**/*.{ts,tsx,js,jsx,cts,cjs,mts,mjs,json}", "**/*.ets"]
+        .into_iter()
+        .map(|glob| lsproto::FileOperationFilter {
+            scheme: Some("file".to_string()),
+            pattern: lsproto::FileOperationPattern { glob: glob.to_string(), ..Default::default() },
+        })
+        .collect()
 }
 
 // server.go:102 (Go's req field is never read)

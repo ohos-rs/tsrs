@@ -702,7 +702,9 @@ fn will_rename_files(
     let (file_name, text) = files
         .iter()
         .find(|(name, _)| {
-            std::path::Path::new(name).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("ts"))
+            std::path::Path::new(name).extension().is_some_and(|ext| {
+                ext.eq_ignore_ascii_case("ts") || ext.eq_ignore_ascii_case("ets")
+            })
         })
         .unwrap();
     client.send_notification(
@@ -811,6 +813,69 @@ fn will_rename_files_computes_several_renames_together() {
     assert_eq!(
         edits,
         vec![edit("main.ts", "./lib/a"), edit("main.ts", "./lib/b"), edit("src/a.ts", "../src/c")]
+    );
+}
+
+#[test]
+fn will_rename_files_registers_arkts() {
+    use crate::lsptestutil::{new_lsp_client, test_server_options};
+
+    let (client, close_client) = new_lsp_client(test_server_options("/home/projects", &[]), None);
+    let (_, result) =
+        client.send_request(lsproto::INITIALIZE_INFO, lsproto::InitializeParams::default());
+    let operations = result.unwrap().capabilities.workspace.unwrap().file_operations.unwrap();
+    let filters = operations.will_rename.unwrap().filters;
+    assert!(
+        filters.iter().any(|f| f.scheme.as_deref() == Some("file") && f.pattern.glob == "**/*.ets")
+    );
+    let _ = close_client.close();
+}
+
+// DevEco's ArkTS service preserves each relative import's own extension and index spelling.
+#[test]
+fn will_rename_files_preserves_arkts_specifiers() {
+    let files = [
+        (
+            "/home/projects/tsconfig.json",
+            r#"{"compilerOptions":{"module":"esnext","moduleResolution":"node","noEmit":true}}"#,
+        ),
+        (
+            "/home/projects/src/api.ets",
+            "import './model.ets';\nimport './other';\nimport './same.ets';",
+        ),
+        ("/home/projects/src/model.ets", "export class Thing {}"),
+        ("/home/projects/src/other.ets", "export const value = 1;"),
+        ("/home/projects/src/same.ets", "export const same = true;"),
+        ("/home/projects/src/foo/index.ets", "export class Sub {}"),
+        (
+            "/home/projects/barrel.ets",
+            "export * from './src/model';\nexport * from './src/model.ets';\n\
+             export * from './src/foo';\nexport * from './src/foo/index';\n\
+             export * from './src/foo/index.ets';",
+        ),
+    ];
+    let (mut edits, _) = will_rename_files(
+        &files,
+        &[
+            ("/home/projects/src/api.ets", "/home/projects/lib/api.ets"),
+            ("/home/projects/src/same.ets", "/home/projects/lib/same.ets"),
+            ("/home/projects/src/model.ets", "/home/projects/models/value.ets"),
+            ("/home/projects/src/foo/index.ets", "/home/projects/src/renamed/index.ets"),
+        ],
+    );
+    edits.sort();
+    let edit = |file: &str, text: &str| (format!("file:///home/projects/{file}"), text.to_string());
+    assert_eq!(
+        edits,
+        vec![
+            edit("barrel.ets", "./models/value"),
+            edit("barrel.ets", "./models/value.ets"),
+            edit("barrel.ets", "./src/renamed"),
+            edit("barrel.ets", "./src/renamed/index"),
+            edit("barrel.ets", "./src/renamed/index.ets"),
+            edit("src/api.ets", "../models/value.ets"),
+            edit("src/api.ets", "../src/other"),
+        ]
     );
 }
 
